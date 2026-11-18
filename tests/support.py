@@ -1,0 +1,54 @@
+"""Shared test support: locate pinned tools, copy the site, build into temp dirs."""
+import os
+import shutil
+import subprocess
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+_IGNORED = ("public", "public.next", "resources", ".tools", ".git", "__pycache__")
+
+
+def _versions():
+    out = {}
+    for line in (ROOT / "tools" / "versions.env").read_text().splitlines():
+        if "=" in line and not line.startswith("#"):
+            k, v = line.split("=", 1)
+            out[k.strip()] = v.strip()
+    return out
+
+
+def tools_dir() -> Path:
+    p = Path(os.environ.get("TOOLS_DIR") or ".tools")
+    return p if p.is_absolute() else ROOT / p
+
+
+def hugo_bin() -> Path:
+    path = tools_dir() / "hugo" / _versions()["HUGO_VERSION"] / "hugo"
+    if not (path.is_file() and os.access(path, os.X_OK)):
+        raise AssertionError("找不到 Hugo: %s，请先运行 make tools" % path)
+    return path
+
+
+def pagefind_cmd() -> list:
+    py = tools_dir() / "py" / "bin" / "python"
+    if not (py.is_file() and os.access(py, os.X_OK)):
+        raise AssertionError("找不到 Python 工具环境: %s，请先运行 make tools" % py)
+    probe = subprocess.run([str(py), "-m", "pagefind", "--version"],
+                           capture_output=True, text=True)
+    if probe.returncode != 0:
+        raise AssertionError("pagefind 无法运行，请先运行 make tools")
+    return [str(py), "-m", "pagefind"]
+
+
+def copy_site(dst: Path) -> Path:
+    dst = Path(dst)
+    shutil.copytree(ROOT, dst, dirs_exist_ok=True,
+                    ignore=shutil.ignore_patterns(*_IGNORED))
+    return dst
+
+
+def build(site: Path, dest: Path, *args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [str(hugo_bin()), "--source", str(site), "--destination", str(dest), *args],
+        capture_output=True, text=True)
