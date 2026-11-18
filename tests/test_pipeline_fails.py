@@ -15,6 +15,9 @@ from tests import support
 
 INVALID = support.ROOT / "tests" / "fixtures" / "daily" / "invalid"
 PRIVATE = "与我相关"
+# scripts/build.sh 自己打印的阶段标记（stdout）。用它们锁定顺序，不依赖第三方日志措辞。
+STAGE_L3 = "build: L3 产物扫描"
+STAGE_PAGEFIND = "build: Pagefind 建索引"
 
 # minify 后的属性可能没有引号（T08 R1），所以引号一律可选。
 EXTERNAL_RESOURCE_RES = [
@@ -87,6 +90,10 @@ class Success(PipelineCase):
         self.assertTrue((self.site / "public" / "index.html").is_file())
         self.assertTrue((self.site / "public" / "pagefind" / "pagefind-entry.json").is_file())
         self.assertFalse((self.site / "public.next").exists())
+        # 正对照：成功构建时两个阶段标记都出现，L3 在 Pagefind 之前。
+        self.assertIn(STAGE_L3, proc.stdout)
+        self.assertIn(STAGE_PAGEFIND, proc.stdout)
+        self.assertLess(proc.stdout.index(STAGE_L3), proc.stdout.index(STAGE_PAGEFIND))
 
     # V7 对 make build 的 minify 产物（引号可能被去掉）
     def test_minified_output_has_no_external_resources(self):
@@ -166,8 +173,9 @@ class L3Fails(PipelineCase):
         self.assertIn("TEXT:self-relevant", proc.stderr)
         self.assertNoArtifacts()
         self.assertFalse(any(self.site.rglob("pagefind-entry.json")))
-        # L3 在 Pagefind 之前：L3 失败时 Pagefind 根本不运行。
-        self.assertNotIn("Running Pagefind", proc.stdout + proc.stderr)
+        # L3 在 Pagefind 之前：L3 运行过、失败了，Pagefind 阶段根本没有开始。
+        self.assertIn(STAGE_L3, proc.stdout)
+        self.assertNotIn(STAGE_PAGEFIND, proc.stdout + proc.stderr)
 
     def test_partial_referenced_by_home(self):
         # PaperMod 的 footer.html 调用 extend_footer.html；项目原本没有这个 partial。

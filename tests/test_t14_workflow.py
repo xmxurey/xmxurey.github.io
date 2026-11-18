@@ -9,6 +9,8 @@ from tests import support
 
 WF_DIR = support.ROOT / ".github" / "workflows"
 WF = WF_DIR / "pages.yml"
+# One pattern for both the real check and its self-test, so the self-test covers what runs.
+PIN_RE = re.compile(r"uses:\s+[\w.-]+/[\w.-]+(/[\w./-]+)?@[0-9a-f]{40}\s+# v\d+\.\d+\.\d+\s*$")
 
 
 def _yaml():
@@ -70,6 +72,12 @@ def eval_if(expr, event, ref="refs/heads/hexo", default_branch="hexo"):
         else:
             raise AssertionError("evaluator: unsupported token %r in %r" % (t, expr))
     return bool(eval("".join(out), {"__builtins__": {}}, {}))
+
+
+def checkout_persist_credentials(job):
+    """`with.persist-credentials` of every actions/checkout step (None when unset)."""
+    return [(s.get("with") or {}).get("persist-credentials") for s in job["steps"]
+            if str(s.get("uses", "")).startswith("actions/checkout@")]
 
 
 def runs_on(job_if, event, ref="refs/heads/hexo"):
@@ -211,9 +219,15 @@ class Build(unittest.TestCase):
         else:
             self.fail("permissions must be a mapping")
 
-    def test_checkout_does_not_persist_credentials_ok(self):
+    def test_no_secrets_referenced(self):
         # no secrets leakage into build
         self.assertNotIn("secrets.", WF.read_text())
+
+    def test_checkout_does_not_persist_credentials(self):
+        self.assertEqual(checkout_persist_credentials(self.build), [False])
+        # The check must bite: the same job without the setting fails it.
+        stripped = load(WF.read_text().replace("persist-credentials: false", "fetch-depth: 1"))
+        self.assertNotEqual(checkout_persist_credentials(stripped["jobs"]["build"]), [False])
 
 
 class Pins(unittest.TestCase):
@@ -224,15 +238,14 @@ class Pins(unittest.TestCase):
         return lines
 
     def test_every_uses_pinned_with_version_comment(self):
-        pat = re.compile(r"uses:\s+[\w.-]+/[\w.-]+(/[\w./-]+)?@[0-9a-f]{40}\s+# v\d+\.\d+\.\d+\s*$")
         for l in self.uses_lines():
-            self.assertRegex(l, pat)
+            self.assertRegex(l, PIN_RE)
 
     def test_pin_regex_rejects_bad(self):
-        pat = re.compile(r"@[0-9a-f]{40}\s+# v\d+\.\d+\.\d+\s*$")
-        self.assertIsNone(pat.search("uses: a/b@" + "a" * 39 + " # v1.2.3"))
-        self.assertIsNone(pat.search("uses: a/b@" + "a" * 40))
-        self.assertIsNone(pat.search("uses: a/b@v4 # v4.0.0"))
+        self.assertIsNotNone(PIN_RE.search("uses: a/b@" + "a" * 40 + " # v1.2.3"))
+        self.assertIsNone(PIN_RE.search("uses: a/b@" + "a" * 39 + " # v1.2.3"))
+        self.assertIsNone(PIN_RE.search("uses: a/b@" + "a" * 40))
+        self.assertIsNone(PIN_RE.search("uses: a/b@v4 # v4.0.0"))
 
     def test_uses_count_matches_yaml(self):
         doc = load()
