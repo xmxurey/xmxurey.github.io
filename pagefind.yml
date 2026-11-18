@@ -1,0 +1,5 @@
+# 只索引文章页：博客文章（posts）和每日精选单页（daily）。
+# 首页、列表页、标签页、归档页、搜索页一律不进索引。
+# 文章页由 PaperMod 的 post-single 模板渲染，用其容器作根并排除 data-pagefind-ignore。
+force_language: zh-cn
+glob: "{posts/*,daily/*/*}/index.html"
