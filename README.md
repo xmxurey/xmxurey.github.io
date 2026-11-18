@@ -13,7 +13,7 @@
 - Node 18 及以上：只有测试要用（搜索冒烟）。
 
 Hugo 和 Pagefind 不用自己装：`make tools` 按 `tools/versions.env` 与 `tools/requirements.txt` 把固定版本和校验和装进 `.tools/`。
-注意：Hugo 0.170.1 的 `hugo version` 输出不含 `+extended`，不要据此判断版本类型；以 `tools/versions.env` 的固定值和 `make tools` 的校验为准。
+注意：当前固定版本的 `hugo version` 输出不含 `+extended`，不要据此判断版本类型；以 `tools/versions.env` 的固定值和 `make tools` 的校验为准。
 
 ## 项目命令
 
@@ -62,7 +62,7 @@ node tests/search_smoke.mjs <站点 URL> <查询 JSON 文件> <输出 JSON 文�
 三层检查共用 `data/publish_rules.toml` 这一份规则：
 
 - L1：`scripts/check_site.py source`，检查 `content/`（`make check`，`make build` 的第一步）；
-- L2：Hugo 模板闸门（`layouts/_partials/privacy_gate.html`），构建时读规则文件用 `hugo.Data.publish_rules`（`.Site.Data` 在 Hugo 0.158 起已弃用）；
+- L2：Hugo 模板闸门（`layouts/_partials/privacy_gate.html`），构建时读规则文件用 `hugo.Data.publish_rules`（`.Site.Data` 已弃用）；
 - L3：`scripts/check_site.py output --dir public.next`，扫描构建产物。
 
 检查器只输出 `相对路径:行号: 规则ID`，不打印命中的原文和字段值。规则 ID 的含义见 [`docs/daily-contract.md`](docs/daily-contract.md)。
@@ -97,7 +97,12 @@ node tests/search_smoke.mjs <站点 URL> <查询 JSON 文件> <输出 JSON 文�
 
 ## 换域名
 
-域名只写在 `hugo.toml` 的 `baseURL` 一处。产物和 `static/` 里不放 `CNAME` 或其他域名文件。换域名的步骤：改 `baseURL`，`make build` 和 `make test`（测试会断言产物里没有旧主机名），然后在 Settings → Pages 里配置新域名。
+域名只写在 `hugo.toml` 的 `baseURL` 一处。产物和 `static/` 里不放 `CNAME` 或其他域名文件。换域名的步骤：
+
+1. 改 `hugo.toml` 的 `baseURL`；
+2. 同步更新 `tests/test_t09_site.py` 里写死 `baseURL` 的三处断言（robots.txt 的 Sitemap 行、`sitemap.xml` 内容、`cfg["baseURL"]` 相等），否则 `make test` 会失败、CI 不会部署；
+3. 运行 `make build` 和 `make test`；
+4. 在 Settings → Pages 里配置新域名。
 
 ## 升级 Hugo
 

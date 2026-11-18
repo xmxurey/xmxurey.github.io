@@ -63,7 +63,8 @@ class ReadmeTest(unittest.TestCase):
         self.assertIn("替换首页简介占位文案", todo)
         placeholder = "（个人简介待用户填写）"
         self.assertIn(placeholder, todo)
-        self.assertIn(placeholder, read("hugo.toml"))
+        # hugo.toml's placeholder is deliberately not asserted: replacing it is the expected edit.
+        self.assertIn("homeInfoParams", read("hugo.toml"))
 
     def test_offline_modules_documented_and_exist(self):
         for name in ("online_requirements", "online_t02_tools", "online_t05_tarball",
@@ -75,6 +76,22 @@ class ReadmeTest(unittest.TestCase):
         for token in ("Python 3.11", "curl", "Node 18", "x86_64", "arm64",
                       "+extended", "hugo.Data.publish_rules"):
             self.assertIn(token, self.text)
+
+    def test_no_pinned_version_literals(self):
+        env = {}
+        for line in read("tools/versions.env").splitlines():
+            if "=" in line:
+                k, v = line.split("=", 1)
+                env[k] = v
+        for rel in ("README.md", "CLAUDE.md", "docs/daily-contract.md"):
+            text = read(rel)
+            for key in ("HUGO_VERSION", "PAGEFIND_VERSION"):
+                self.assertNotIn(env[key], text, (rel, key))
+            self.assertNotIn("0.158", text, rel)
+
+    def test_domain_change_mentions_hardcoded_test_assertions(self):
+        sec = self.text.split("## 换域名")[1].split("\n## ")[0]
+        self.assertIn("tests/test_t09_site.py", sec)
 
     def test_documented_make_targets_exist(self):
         makefile = read("Makefile")
