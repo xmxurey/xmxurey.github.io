@@ -1,0 +1,7 @@
+/public/
+/public.next/
+/resources/_gen/
+.hugo_build.lock
+/.tools/
+__pycache__/
+.DS_Store

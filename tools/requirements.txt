@@ -1,0 +1,14 @@
+# 安装方式: pip install --require-hashes --only-binary :all: --no-deps -r tools/requirements.txt
+# 版本与哈希只写在这里和 tools/versions.env
+pagefind[extended]==1.6.0 \
+    --hash=sha256:c1ab35dd3573f95a8d8f25f9ffac30db8829577b5945641d1bdbf60620a3bd5c
+pagefind-bin-extended==1.6.0 \
+    --hash=sha256:2feaa020607f50619aa85acd449ec72f21aa2badc761d208b9d9081ab8319e7a \
+    --hash=sha256:6f4083d60983c93507c7f0c29dbeed047931869ce8741bfdb888187d84b280a8
+PyYAML==6.0.3 \
+    --hash=sha256:b8bb0864c5a28024fac8a632c443c87c5aa6f215c0b126c449ae1a150412f31d \
+    --hash=sha256:10892704fc220243f5305762e276552a0395f7beb4dbf9b14ec8fd43b57f126c \
+    --hash=sha256:ba1cc08a7ccde2d2ec775841541641e4548226580ab850948cbfda66a1befcdc \
+    --hash=sha256:9149cad251584d5fb4981be1ecde53a1ca46c891a79788c0df828d2f166bda28 \
+    --hash=sha256:0f29edc409a6392443abf94b9cf89ce99889a1dd5376d94316ae5145dfedd5d6 \
+    --hash=sha256:ee2922902c45ae8ccada2c5b501ab86c36525b883eff4255313a253a3160861c
