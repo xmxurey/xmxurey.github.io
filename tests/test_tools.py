@@ -197,6 +197,31 @@ class FreshInstall(FetchToolsCase):
         self.assertFalse(os.path.exists(self.tools))
 
 
+# Records its arguments, then runs the real curl (file:// sources still work).
+FAKE_CURL = """#!/bin/sh
+printf 'curl %%s\\n' "$*" >> "$FAKE_LOG"
+exec %s "$@"
+"""
+
+
+class DownloadTimeouts(FetchToolsCase):
+    """A stalled connection must not hang `make tools`: --retry does not end a stall."""
+
+    def test_curl_has_connect_and_total_timeouts(self):
+        real_curl = shutil.which("curl")
+        self.assertIsNotNone(real_curl, "找不到 curl")
+        write_exec(os.path.join(self.bin, "curl"), FAKE_CURL % real_curl)
+        self.install()
+        curl = [c.split(" ") for c in self.calls() if c.startswith("curl ")]
+        self.assertEqual(len(curl), 1, self.calls())
+        args = curl[0]
+        for flag in ("--connect-timeout", "--max-time"):
+            self.assertIn(flag, args)
+            self.assertGreater(int(args[args.index(flag) + 1]), 0, flag)
+        # The total limit must leave room for a normal ~20 MB download on a slow link.
+        self.assertGreaterEqual(int(args[args.index("--max-time") + 1]), 300)
+
+
 class SkipWhenVerified(FetchToolsCase):
     def test_matching_markers_skip_download_and_venv(self):
         self.install()

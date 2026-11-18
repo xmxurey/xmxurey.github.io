@@ -87,7 +87,9 @@ fetch_hugo() {
   STAGE=$(mktemp -d "$TOOLS_DIR/tmp.XXXXXXXXXX") || fail "无法在 $TOOLS_DIR 下创建临时目录"
 
   say "下载 $url"
-  curl -fsSL --retry 3 -o "$STAGE/$name" --url "$url" || fail "下载失败：$url"
+  # 超时：--retry 救不了停滞的连接；600 秒足够在慢速链路上下完约 20 MB。
+  curl -fsSL --retry 3 --connect-timeout 20 --max-time 600 -o "$STAGE/$name" --url "$url" ||
+    fail "下载失败：$url"
 
   actual=$(sha256_of "$STAGE/$name") || fail "无法计算 $name 的 sha256"
   [ "$actual" = "$HUGO_SHA" ] ||

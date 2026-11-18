@@ -181,6 +181,15 @@ class WorkflowStructureTest(unittest.TestCase):
         self.assertEqual(steps[upload]["with"], {"path": "public"})
         self.assertEqual(allowed_events(steps[upload]["if"]), DEPLOY_EVENTS)
 
+    def test_every_job_has_a_timeout(self):
+        # A stalled download or hung step must not hold a runner for GitHub's 360-minute default.
+        for name, job in self.jobs.items():
+            with self.subTest(job=name):
+                minutes = job.get("timeout-minutes")
+                self.assertIsInstance(minutes, int)
+                self.assertGreater(minutes, 0)
+                self.assertLessEqual(minutes, 60)
+
     def test_no_step_may_fail_silently(self):
         for name, job in self.jobs.items():
             self.assertNotIn("continue-on-error", job, name)
