@@ -6,6 +6,7 @@ import contextlib
 import importlib.util
 import io
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -89,6 +90,23 @@ def overlay(site, src):
         shutil.copyfile(f, site / rel)
         added.append(rel.as_posix())
     return added
+
+
+def call_main_with_unreadable(cs, unreadable, argv):
+    """Run cs.main(argv) in-process while os.scandir fails on one directory."""
+    real = os.scandir
+
+    def scandir(path="."):
+        if os.path.realpath(os.fspath(path)) == os.path.realpath(unreadable):
+            raise PermissionError(13, "Permission denied")
+        return real(path)
+
+    out, err = io.StringIO(), io.StringIO()
+    with mock.patch("os.scandir", side_effect=scandir) as spy, \
+            contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        rc = cs.main(argv)
+    assert spy.called, "os.scandir was never called"
+    return rc, out.getvalue(), err.getvalue()
 
 
 def fresh_site(tmp):
@@ -301,6 +319,23 @@ class MainErrorTest(unittest.TestCase):
             other = write(tmp, "elsewhere/x.md", "x\n")
             rc, out, _ = self.call_main(["source", "--root", str(root), str(other)])
         self.assertEqual((rc, out), (2, ""))
+
+    def test_missing_content_directory_exits_2(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = mini_root(tmp)
+            (root / "content").rmdir()
+            r = run_cli("source", "--root", root, cwd=tmp)
+        self.assertEqual((r.returncode, r.stdout), (2, ""))
+        self.assertTrue(r.stderr.strip())
+
+    def test_unreadable_content_subdirectory_exits_2(self):
+        # chmod 000 has no effect for root (CI), so make scandir fail instead.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = mini_root(tmp)
+            write(root, "content/posts/hidden/x.md", "与我相关\n")
+            rc, out, err = call_main_with_unreadable(self.cs, root / "content" / "posts",
+                                                     ["source", "--root", str(root)])
+        self.assertEqual((rc, out, err), (2, "", "内部错误: PermissionError\n"))
 
 
 # ---------------------------------------------------------------- source checks (V5.4 and appendix A)

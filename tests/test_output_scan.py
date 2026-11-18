@@ -4,8 +4,8 @@ import tomllib
 import unittest
 from pathlib import Path
 
-from tests.test_rules_and_checker import (RULES_FILE, load_checker, parse_report, run_cli,
-                                          write)
+from tests.test_rules_and_checker import (RULES_FILE, call_main_with_unreadable, load_checker,
+                                          parse_report, run_cli, write)
 
 with open(RULES_FILE, "rb") as _f:
     _TEXT = tomllib.load(_f)["text"]
@@ -80,6 +80,15 @@ class OutputScanTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             r = run_cli("output", "--dir", Path(tmp) / "nope", cwd=tmp)
         self.assertEqual((r.returncode, r.stdout), (2, ""))
+
+    def test_unreadable_subdirectory_exits_2(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            write(tmp, "public/index.html", CLEAN_PAGE)
+            write(tmp, "public/posts/x/index.html", "与我相关\n")
+            rc, out, err = call_main_with_unreadable(
+                load_checker(), Path(tmp) / "public" / "posts",
+                ["output", "--dir", str(Path(tmp) / "public")])
+        self.assertEqual((rc, out, err), (2, "", "内部错误: PermissionError\n"))
 
     def test_check_output_function(self):
         cs = load_checker()

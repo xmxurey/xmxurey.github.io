@@ -364,9 +364,14 @@ def _is_daily_article(rel: str) -> bool:
     return rel.startswith("content/daily/") and rel.rsplit("/", 1)[-1] != "_index.md"
 
 
+def _reraise(exc: OSError):
+    raise exc
+
+
 def _walk(top: Path, skip_top: set[str] = frozenset()) -> list[Path]:
+    """All files under top; an unreadable directory is an error, never skipped."""
     found = []
-    for dirpath, dirnames, filenames in os.walk(top):
+    for dirpath, dirnames, filenames in os.walk(top, onerror=_reraise):
         if Path(dirpath) == top:
             dirnames[:] = [d for d in dirnames if d not in skip_top]
         found += [Path(dirpath) / name for name in filenames]
@@ -381,6 +386,8 @@ def check_source(root: Path, rules: dict, files: list[Path] | None) -> list[Viol
     """All content/ files get the `all` text rules; daily articles also get `daily` and the contract."""
     root = Path(root).resolve()
     if files is None:
+        if not (root / "content").is_dir():
+            raise UsageError("--root 下没有 content/ 目录")
         files = _walk(root / "content")
     out = []
     for path in files:
