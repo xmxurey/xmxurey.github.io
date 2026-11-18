@@ -1,4 +1,5 @@
 """T10: 整站构建与页面断言（RSS、搜索页、Pagefind 索引、外部资源、换域名、旧网址别名）。"""
+import gzip
 import json
 import re
 import shutil
@@ -98,6 +99,19 @@ class WithFixtures(unittest.TestCase):
     def test_pagefind_indexes_only_articles(self):
         entry = json.loads(_read(self.out, "pagefind/pagefind-entry.json"))
         self.assertEqual(entry["languages"]["zh-cn"]["page_count"], POSTS + 4)
+
+    def test_index_excludes_site_chrome(self):
+        # 菜单词、页脚文字、阅读时间和作者（文章元信息）不应进入任何页面的索引内容
+        frags = sorted((self.out / "pagefind" / "fragment").glob("*.pf_fragment"))
+        self.assertEqual(len(frags), POSTS + 4)
+        chrome = ("每日精选", "归档", "搜索", "分钟", "Mersin", "PaperMod", "Powered by")
+        for f in frags:
+            raw = gzip.decompress(f.read_bytes())
+            data = json.loads(raw[raw.index(b"{"):])
+            content = data["content"].replace("\u200b", "")
+            self.assertTrue(data["meta"].get("title"), f.name)
+            for w in chrome:
+                self.assertNotIn(w, content, "%s %s" % (data["url"], w))
 
     # 验收 3
     def test_no_external_resources(self):
