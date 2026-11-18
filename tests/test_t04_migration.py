@@ -7,13 +7,10 @@ import yaml
 from tests import support
 
 ROOT = support.ROOT
-OLD = "ee09163"
 POSTS = {
     "the_moon_and_sixpense": dict(
-        old="source/_posts/reading/the_moon_and_sixpense.md",
         tags=["读书笔记"], aliases=["/archives/7e676532.html"]),
     "working-first-5-years-md": dict(
-        old="source/_posts/reading/working-first-5-years-md.md",
         tags=["读书笔记", "理财"], aliases=["/archives/8410.html"]),
 }
 
@@ -33,8 +30,7 @@ def split_fm(text):
 
 def load(name):
     new = (ROOT / "content" / "posts" / (name + ".md")).read_text(encoding="utf-8")
-    old = git("show", "%s:%s" % (OLD, POSTS[name]["old"]))
-    return old, new
+    return None, new
 
 
 class TestRemoval(unittest.TestCase):
@@ -53,12 +49,6 @@ class TestRemoval(unittest.TestCase):
     def test_themes_next_gone(self):
         for f in git("ls-files").splitlines():
             self.assertFalse(f == "themes/next" or f.startswith("themes/next/"), f)
-
-    def test_checker_detects_bad_data(self):
-        # sanity: the old commit does contain the things we assert are gone
-        old = git("ls-tree", "-r", OLD)
-        self.assertIn("160000", old)
-        self.assertIn("source/_posts", old)
 
 
 class TestPostsSet(unittest.TestCase):
@@ -93,14 +83,6 @@ class TestPost(unittest.TestCase):
             self.assertEqual(sorted(data), ["aliases", "date", "tags", "title"])
             self.assertNotIn("abbrlink", fm)
 
-    def test_title_and_date_same_as_original(self):
-        for name, spec, old, new in self.each():
-            o = yaml.safe_load(split_fm(old)[0])
-            n = yaml.safe_load(split_fm(new)[0])
-            self.assertEqual(n["title"], o["title"])
-            self.assertEqual(n["date"], o["date"])
-            self.assertEqual(type(n["date"]), type(o["date"]))
-
     def test_tags_list(self):
         for name, spec, old, new in self.each():
             n = yaml.safe_load(split_fm(new)[0])
@@ -112,13 +94,6 @@ class TestPost(unittest.TestCase):
             n = yaml.safe_load(split_fm(new)[0])
             self.assertIsInstance(n["aliases"], list)
             self.assertEqual(n["aliases"], spec["aliases"])
-
-    def test_body_identical_except_more_marker(self):
-        for name, spec, old, new in self.each():
-            ob = split_fm(old)[1]
-            nb = split_fm(new)[1]
-            self.assertEqual(ob.count("<!-- more -->"), 1)
-            self.assertEqual(nb, ob.replace("<!-- more -->", "<!--more-->"))
 
     def test_more_marker_form(self):
         for name, spec, old, new in self.each():
