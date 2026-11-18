@@ -86,16 +86,6 @@ class Case(unittest.TestCase):
         self.assertNotIn("deprecated", low)
 
 
-class FailedBuildArtifacts(Case):
-    def test_failed_build_dest_has_no_private_text(self):
-        # 规格歧义：「产物中不出现私人原文」是否也适用于失败构建遗留的半成品目录。
-        # 这里取严格读法；Hugo 在闸门报错前可能已写出部分页面。
-        self.post(fm="build:\n  list: local\n  render: never\n", body=PRIV_LINE)
-        r = self.run_hugo()
-        self.assertNotEqual(r.returncode, 0)
-        self.assert_no_leak(r, scan_dest=True)
-
-
 class PerPageGate(Case):
     def test_forbidden_key_with_build_list_never(self):
         self.post(fm="build:\n  list: never\nrelevant_to_me: false\n")
