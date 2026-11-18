@@ -1,10 +1,11 @@
 ---
-title: 工作前五年，决定你一生的财富
+title: "工作前五年，决定你一生的财富"
+date: 2019-06-28 00:42:10
 tags:
   - 读书笔记
   - 理财
-abbrlink: 8410
-date: 2019-06-28 00:42:10
+aliases:
+  - /archives/8410.html
 ---
 
 ## 简介
@@ -21,7 +22,7 @@ date: 2019-06-28 00:42:10
 * [钱不要存银行 (豆瓣)](https://book.douban.com/subject/4831458/) ： 6.9
 * [邻家的百万富翁](https://book.douban.com/subject/1042567/)  ： 7.4
 * [穷人缺什么](https://book.douban.com/subject/1440172/) : 6.6
-<!-- more -->
+<!--more-->
 
 杂书
 * 陈志武
