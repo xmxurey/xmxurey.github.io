@@ -1,7 +1,13 @@
-"""Static repository checks: Hexo leftovers are gone, migrated posts are faithful."""
+"""Static repository checks: Hexo leftovers are gone, migrated posts are faithful,
+the Pages workflow keeps its safety structure, tool versions agree, and the
+documented single-module test invocation works."""
 import hashlib
+import re
+import shutil
 import subprocess
+import tempfile
 import unittest
+from pathlib import Path
 
 import yaml
 
@@ -78,6 +84,162 @@ class MigratedPostsTest(unittest.TestCase):
                 self.assertEqual(body.count("<!--more-->"), 1)
                 self.assertEqual(hashlib.sha256(body.encode("utf-8")).hexdigest(),
                                  exp["body_sha256"])
+
+
+WORKFLOW = support.ROOT / ".github" / "workflows" / "pages.yml"
+DEPLOY_EVENTS = {"push", "workflow_dispatch"}
+PINNED_USES = re.compile(
+    r"^\s*(?:-\s+)?uses:\s*[\w.-]+/[\w./-]+@[0-9a-f]{40}\s+#\s+v\d+\.\d+\.\d+\s*$")
+EVENT_ALLOWLIST = re.compile(
+    r"^github\.event_name == '(\w+)'(?: \|\| github\.event_name == '(\w+)')*$")
+
+
+def load_workflow():
+    return yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+
+
+def triggers(wf):
+    # PyYAML (YAML 1.1) parses the bare key `on` as boolean True.
+    return wf["on"] if "on" in wf else wf[True]
+
+
+def allowed_events(expr):
+    """Events an `if:` of the form `github.event_name == 'a' || ...` lets through."""
+    expr = " ".join(str(expr).replace("${{", "").replace("}}", "").split())
+    m = EVENT_ALLOWLIST.match(expr)
+    if not m:
+        raise AssertionError("if 条件不是 github.event_name 白名单形式: %r" % expr)
+    return set(re.findall(r"'(\w+)'", expr))
+
+
+def step_index(steps, pred, what):
+    for i, step in enumerate(steps):
+        if pred(step):
+            return i
+    raise AssertionError("build job 里找不到步骤: %s" % what)
+
+
+def run_is(cmd):
+    return lambda step: str(step.get("run", "")).strip() == cmd
+
+
+def uses_of(prefix):
+    return lambda step: str(step.get("uses", "")).startswith(prefix + "@")
+
+
+def all_uses(wf):
+    found = []
+    for job in wf["jobs"].values():
+        if "uses" in job:
+            found.append(job["uses"])
+        for step in job.get("steps", []):
+            if "uses" in step:
+                found.append(step["uses"])
+    return found
+
+
+class WorkflowStructureTest(unittest.TestCase):
+    def setUp(self):
+        self.wf = load_workflow()
+        self.jobs = self.wf["jobs"]
+
+    def test_triggers(self):
+        on = triggers(self.wf)
+        self.assertEqual(sorted(on), ["pull_request", "push", "workflow_dispatch"])
+        self.assertEqual(on["push"]["branches"], ["hexo"])
+
+    def test_top_level_permissions_read_only_and_no_concurrency(self):
+        self.assertEqual(self.wf["permissions"], {"contents": "read"})
+        self.assertNotIn("concurrency", self.wf)
+
+    def test_build_job_does_not_widen_permissions(self):
+        self.assertNotIn("permissions", self.jobs["build"])
+
+    def test_deploy_job(self):
+        deploy = self.jobs["deploy"]
+        self.assertEqual(deploy["permissions"], {"pages": "write", "id-token": "write"})
+        self.assertIn(deploy["needs"], ("build", ["build"]))
+        env = deploy["environment"]
+        self.assertEqual(env["name"] if isinstance(env, dict) else env, "github-pages")
+        self.assertEqual(deploy["concurrency"], {"group": "pages", "cancel-in-progress": False})
+        self.assertEqual(allowed_events(deploy["if"]), DEPLOY_EVENTS)
+        self.assertEqual([s.get("uses", "").split("@")[0] for s in deploy["steps"]],
+                         ["actions/deploy-pages"])
+
+    def test_build_job_order_checks_before_upload(self):
+        build = self.jobs["build"]
+        self.assertEqual(build["runs-on"], "ubuntu-24.04")
+        steps = build["steps"]
+        self.assertEqual(step_index(steps, uses_of("actions/checkout"), "checkout"), 0)
+        tools = step_index(steps, run_is("make tools"), "make tools")
+        build_ = step_index(steps, run_is("make build"), "make build")
+        test = step_index(steps, run_is("make test"), "make test")
+        upload = step_index(steps, uses_of("actions/upload-pages-artifact"), "upload")
+        self.assertLess(tools, build_)
+        self.assertLess(build_, test)
+        self.assertLess(test, upload)
+        self.assertEqual(steps[upload]["with"], {"path": "public"})
+        self.assertEqual(allowed_events(steps[upload]["if"]), DEPLOY_EVENTS)
+
+    def test_no_step_may_fail_silently(self):
+        for name, job in self.jobs.items():
+            self.assertNotIn("continue-on-error", job, name)
+            for step in job.get("steps", []):
+                self.assertNotIn("continue-on-error", step, (name, step))
+
+    def test_every_uses_pinned_to_sha_with_version_comment(self):
+        lines = [l for l in WORKFLOW.read_text(encoding="utf-8").splitlines()
+                 if re.match(r"^\s*(?:-\s+)?uses:", l)]
+        self.assertEqual(len(lines), len(all_uses(self.wf)),
+                         "有 uses: 没有单独成行，无法核对版本注释")
+        self.assertGreater(len(lines), 0)
+        for line in lines:
+            self.assertRegex(line, PINNED_USES)
+
+    def test_no_tool_version_literals(self):
+        text = WORKFLOW.read_text(encoding="utf-8")
+        for literal in ("0.170", "1.6.0"):
+            self.assertNotIn(literal, text)
+        for key, value in versions_env().items():
+            if key.endswith("_VERSION"):
+                self.assertNotIn(value, text, key)
+        for pkg, ver in requirement_pins().items():
+            self.assertNotIn(ver, text, pkg)
+
+
+def versions_env():
+    pairs = {}
+    for line in (support.ROOT / "tools" / "versions.env").read_text().splitlines():
+        if "=" in line and not line.startswith("#"):
+            key, value = line.split("=", 1)
+            pairs[key] = value
+    return pairs
+
+
+def requirement_pins():
+    pins = {}
+    for line in (support.ROOT / "tools" / "requirements.txt").read_text().splitlines():
+        m = re.match(r"^([A-Za-z0-9_.\-]+(?:\[[^\]]+\])?)==(\S+)", line)
+        if m:
+            pins[m.group(1)] = m.group(2)
+    return pins
+
+
+class VersionConsistencyTest(unittest.TestCase):
+    def test_pagefind_requirements_match_versions_env(self):
+        expected = versions_env()["PAGEFIND_VERSION"]
+        pins = requirement_pins()
+        self.assertEqual(pins.get("pagefind[extended]"), expected)
+        self.assertEqual(pins.get("pagefind-bin-extended"), expected)
+
+
+class InvocationTest(unittest.TestCase):
+    def test_single_module_invocation_from_repo_root(self):
+        py = support.tools_dir() / "py" / "bin" / "python"
+        self.assertTrue(py.is_file(), "找不到 %s，请先运行 make tools" % py)
+        r = subprocess.run([str(py), "-m", "unittest", "tests.test_invocation"],
+                           cwd=support.ROOT, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
 
 
 if __name__ == "__main__":
