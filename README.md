@@ -1,0 +1,115 @@
+# 墨问黑白
+
+用 [Hugo](https://gohugo.io/) 搭的个人博客（主题 PaperMod，已 vendor 在 `themes/PaperMod/`），发布到 GitHub Pages。
+站内有两篇读书笔记，以及「每日精选」栏目：由另一个仓库的导出脚本生成 `content/daily/` 下的文章，内容格式见 [`docs/daily-contract.md`](docs/daily-contract.md)。
+
+**仓库是公开的。** 私人内容一旦提交并推送就已经公开，构建失败也来不及，所以有三层隐私检查，见下文「隐私检查」。
+
+## 前提条件
+
+- Linux，x86_64 或 arm64（其他平台上本地工具以退出码 2 退出）；
+- Python 3.11 及以上（用到 `tomllib`），命令是 `python3`；
+- curl（`make tools` 下载 Hugo 和 Python 工具用，需要联网）；
+- Node 18 及以上：只有测试要用（搜索冒烟）。
+
+Hugo 和 Pagefind 不用自己装：`make tools` 按 `tools/versions.env` 与 `tools/requirements.txt` 把固定版本和校验和装进 `.tools/`。
+注意：当前固定版本的 `hugo version` 输出不含 `+extended`，不要据此判断版本类型；以 `tools/versions.env` 的固定值和 `make tools` 的校验为准。
+
+## 项目命令
+
+所有命令都在仓库根目录运行。
+
+| 命令 | 作用 |
+|---|---|
+| `make tools` | 下载并校验固定版本的 Hugo、安装 Pagefind 等 Python 工具到 `$TOOLS_DIR`（默认 `.tools`）；需要联网 |
+| `make check` | L1 源文件隐私检查（`python3 scripts/check_site.py source`），不需要 `.tools` |
+| `make build` | 完整构建：L1 → Hugo（带 L2）→ L3 产物扫描 → Pagefind，全部通过才替换 `public/`；任何一步失败都清掉 `public.next/`，保留上一次成功的 `public/` |
+| `make test` | 运行全部离线测试 |
+| `make verify-pins` | 联网核对 `.github/workflows/` 里每个 action 的 SHA 与注释里的版本一致 |
+| `make serve` | `hugo server -D`，写作时用；模板闸门照样生效；没有搜索索引 |
+| `make preview` | `make build` 后在 <http://localhost:1313> 预览完整站点，包括搜索 |
+| `make clean` | 删除 `public/`、`public.next/` 和 `resources/_gen/` |
+
+只跑一个测试模块：`.tools/py/bin/python -m unittest -v tests.<模块名>`。
+
+### 不进 `make test` 的联网与历史核对
+
+下面这些模块文件名不以 `test_` 开头，所以 `make test` 不会收集。升级依赖或 action 时要手动跑。
+
+| 模块 | 运行方式 | 核对什么 |
+|---|---|---|
+| `tests/online_action_pins.py` | `make verify-pins` | 工作流里每个 `uses:` 的 SHA 与注释版本一致（联网） |
+| `tests/online_requirements.py` | `python3 -m tests.online_requirements` | `requirements.txt` 的哈希在每个支持的平台上都能下载（联网 PyPI） |
+| `tests/online_t02_tools.py` | `.tools/py/bin/python -m unittest -v tests.online_t02_tools` | 工具获取脚本的联网验证 |
+| `tests/online_t05_tarball.py` | `python3 -m tests.online_t05_tarball` | `themes/PaperMod/` 与固定的上游 tarball 一致（联网） |
+| `tests/history_t04_migration.py` | `.tools/py/bin/python -m tests.history_t04_migration` | 迁移的文章与 git 历史里的 Hexo 原文一致（需要历史提交 `ee09163`） |
+
+永久测试都能离线运行，也不依赖 git 历史；依赖历史的核对只放在上面这个手动模块里。
+
+### 搜索冒烟脚本
+
+`tests/search_smoke.mjs`（Node 18+，由 `tests/test_search.py` 调用）用法：
+
+```
+node tests/search_smoke.mjs <站点 URL> <查询 JSON 文件> <输出 JSON 文件>
+```
+
+- 查询文件是 JSON 字符串数组，如 `["出口管制", "示例"]`；
+- 输出是 `{查询: {n, urls, top}}`：`n` 是命中数，`urls` 是命中页面，`top` 最多 3 条，每条不超过 90 个字符的摘要。
+
+## 隐私检查
+
+三层检查共用 `data/publish_rules.toml` 这一份规则：
+
+- L1：`scripts/check_site.py source`，检查 `content/`（`make check`，`make build` 的第一步）；
+- L2：Hugo 模板闸门（`layouts/_partials/privacy_gate.html`），构建时读规则文件用 `hugo.Data.publish_rules`（`.Site.Data` 已弃用）；
+- L3：`scripts/check_site.py output --dir public.next`，扫描构建产物。
+
+检查器只输出 `相对路径:行号: 规则ID`，不打印命中的原文和字段值。规则 ID 的含义见 [`docs/daily-contract.md`](docs/daily-contract.md)。
+
+## 上线步骤
+
+旧站从 `master` 分支发布，`master` 上的 `CNAME` 仍指向一个已经不属于本站的域名；新站从本分支经 GitHub Actions 发布，产物里不放 `CNAME`。下面的顺序不能换。
+
+1. 推送 CNAME 临时修复：在 `master` 上删除 `CNAME`（或改成本站可用的域名），推送。这样回滚到 `master` 时访客不会被 301 到别人的网站。
+2. 把 Pages 来源改为 GitHub Actions、清掉自定义域名：仓库 Settings → Pages，Source 选 GitHub Actions，Custom domain 留空。
+3. 合并或推送源码分支（当前是 `hexo`，工作流的 `push.branches` 里写的就是它）。
+4. 首次推送后看一次 Actions 运行结果：工作流还没在真实 runner 上跑过。
+
+回滚：内容问题用 `git revert` 后推送。新站整体有问题时，把 Pages 来源切回 `master`，前提是第 1 步已经完成。
+
+## 上线前待办
+
+- [ ] 替换首页简介占位文案：`hugo.toml` 里 `homeInfoParams.Content` 现在是占位文字「（个人简介待用户填写）」。
+- [ ] 仓库 Settings → Pages 的来源改为 GitHub Actions。
+- [ ] 确认没有残留的自定义域名（Settings → Pages 的 Custom domain 为空）。
+- [ ] 为 `github-pages` 环境设置只允许 `hexo` 分支部署（Settings → Environments → github-pages → Deployment branches）。
+- [ ] 首次推送后看一次 Actions 运行结果。
+
+## 泄露处置
+
+私人内容被提交或推送后：
+
+1. 立刻删除文件，重新构建并部署，让线上页面消失；
+2. git 历史里的内容只有改写历史才能去掉，而改写历史（rebase、强制推送）要仓库所有者事先同意；
+3. 视内容敏感程度决定是否需要改写历史，并清理已被缓存或复制的位置；
+4. 修正导出脚本，让它在 `git commit` 之前运行检查器（见 `docs/daily-contract.md` 第 6 节）。
+
+## 换域名
+
+域名只写在 `hugo.toml` 的 `baseURL` 一处。产物和 `static/` 里不放 `CNAME` 或其他域名文件。换域名的步骤：
+
+1. 改 `hugo.toml` 的 `baseURL`；
+2. 同步更新 `tests/test_t09_site.py` 里写死 `baseURL` 的三处断言（robots.txt 的 Sitemap 行、`sitemap.xml` 内容、`cfg["baseURL"]` 相等），否则 `make test` 会失败、CI 不会部署；
+3. 运行 `make build` 和 `make test`；
+4. 在 Settings → Pages 里配置新域名。
+
+## 升级 Hugo
+
+Hugo 和 Pagefind 的版本和校验和只写在 `tools/versions.env` 与 `tools/requirements.txt` 里，别处不写版本号字面值。
+
+1. 改 `tools/versions.env`（版本与 amd64、arm64 两个校验和）；
+2. 运行 `make tools`，再 `make build`、`make test`；
+3. 升级 Pagefind 时改 `tools/requirements.txt`，并跑 `python3 -m tests.online_requirements`；
+4. 升级 action 时，用 `git ls-remote https://github.com/<owner>/<repo> refs/tags/<tag> 'refs/tags/<tag>^{}'` 取 commit SHA，写成 `owner/repo@<40 位 SHA> # vX.Y.Z`，然后跑 `make verify-pins`；
+5. PaperMod 在新版本下出错时，先在项目自己的 `layouts/` 里覆盖修正；`themes/PaperMod/` 一字不改。
