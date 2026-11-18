@@ -127,7 +127,9 @@ class MakeTargets(unittest.TestCase):
 
     def test_tools_dir_override_env(self):
         r = make_n("test", env={"TOOLS_DIR": "/y"})
+        self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("/y/py/bin/python", r.stdout)
+        self.assertNotIn(".tools/py/bin/python", r.stdout)
 
     def test_verify_pins(self):
         r = make_n("verify-pins")
