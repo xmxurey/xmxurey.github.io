@@ -1,5 +1,5 @@
 # 发布隐私规则：三层检查共用的唯一来源。
-# L1/L3（scripts/check_site.py）用 tomllib 读，L2（Hugo 模板闸门）用 site.Data.publish_rules 读。
+# L1/L3（scripts/check_site.py）用 tomllib 读，L2（Hugo 模板闸门）用 hugo.Data.publish_rules 读。
 #
 # 文本规则的 pattern 只是字面子串，不是正则。
 # pattern 不得含双引号 "、反斜杠 \ 和控制字符（U+0000-U+001F、U+007F-U+009F）。
