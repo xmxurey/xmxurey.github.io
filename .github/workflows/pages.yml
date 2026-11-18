@@ -1,9 +1,10 @@
 # 构建、检查并发布到 GitHub Pages（Pages 来源：GitHub Actions）。
 # - 工具版本只来自 tools/versions.env 与 tools/requirements.txt，这里不写版本号。
 # - make build 内含 L1/L2/L3 三层隐私检查；make test 也必须通过，才会上传产物。
-# - pull_request 只构建和测试：上传步骤和 deploy job 都只放行 push 与 workflow_dispatch。
+# - pull_request 只构建和测试：上传步骤和 deploy job 都只放行 push 与 workflow_dispatch，
+#   而且只在仓库默认分支上放行（别的分支上手动触发也不会部署）。
 # - action 一律固定到 commit SHA，注释里的版本由 make verify-pins 联网核对。
-# - 源码分支改名时，只改下面 push.branches 这一行。
+# - 源码分支改名时，只改下面 push.branches 这一行，并在仓库设置里把它设为默认分支。
 name: Pages
 
 on:
@@ -31,14 +32,14 @@ jobs:
       - name: Test
         run: make test
       - name: Upload Pages artifact
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: public
 
   deploy:
     needs: build
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

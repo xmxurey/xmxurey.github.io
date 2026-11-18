@@ -73,7 +73,7 @@ node tests/search_smoke.mjs <站点 URL> <查询 JSON 文件> <输出 JSON 文�
 
 1. 推送 CNAME 临时修复：在 `master` 上删除 `CNAME`（或改成本站可用的域名），推送。这样回滚到 `master` 时访客不会被 301 到别人的网站。
 2. 把 Pages 来源改为 GitHub Actions、清掉自定义域名：仓库 Settings → Pages，Source 选 GitHub Actions，Custom domain 留空。
-3. 合并或推送源码分支（当前是 `hexo`，工作流的 `push.branches` 里写的就是它）。
+3. 合并或推送源码分支（当前是 `hexo`，工作流的 `push.branches` 里写的就是它）。工作流只在仓库默认分支上上传和部署（`github.ref` 必须等于默认分支），在其他分支上手动触发只构建和测试；源码分支改名时，改 `push.branches` 这一行，并在 Settings → General 里把新分支设为默认分支。
 4. 首次推送后看一次 Actions 运行结果：工作流还没在真实 runner 上跑过。
 
 回滚：内容问题用 `git revert` 后推送。新站整体有问题时，把 Pages 来源切回 `master`，前提是第 1 步已经完成。
@@ -83,6 +83,7 @@ node tests/search_smoke.mjs <站点 URL> <查询 JSON 文件> <输出 JSON 文�
 - [ ] 替换首页简介占位文案：`hugo.toml` 里 `homeInfoParams.Content` 现在是占位文字「（个人简介待用户填写）」。
 - [ ] 仓库 Settings → Pages 的来源改为 GitHub Actions。
 - [ ] 确认没有残留的自定义域名（Settings → Pages 的 Custom domain 为空）。
+- [ ] 确认仓库默认分支是 `hexo`（Settings → General）：工作流只在默认分支上部署。
 - [ ] 为 `github-pages` 环境设置只允许 `hexo` 分支部署（Settings → Environments → github-pages → Deployment branches）。
 - [ ] 首次推送后看一次 Actions 运行结果。
 

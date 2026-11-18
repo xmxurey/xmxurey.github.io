@@ -92,6 +92,11 @@ PINNED_USES = re.compile(
     r"^\s*(?:-\s+)?uses:\s*[\w.-]+/[\w./-]+@[0-9a-f]{40}\s+#\s+v\d+\.\d+\.\d+\s*$")
 EVENT_ALLOWLIST = re.compile(
     r"^github\.event_name == '(\w+)'(?: \|\| github\.event_name == '(\w+)')*$")
+# Deploy only from the repository's default branch: a dispatch on any other branch must
+# not publish it.  Comparing against default_branch keeps "rename = edit push.branches".
+DEFAULT_BRANCH_GUARD = \
+    "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)"
+DEPLOY_GATE = re.compile(r"^\((?P<events>.+)\) && " + re.escape(DEFAULT_BRANCH_GUARD) + "$")
 
 
 def load_workflow():
@@ -104,12 +109,23 @@ def triggers(wf):
 
 
 def allowed_events(expr):
-    """Events an `if:` of the form `github.event_name == 'a' || ...` lets through."""
+    """Events an `if:` of the form `(github.event_name == 'a' || ...) && <default-branch
+    guard>` lets through.  Any other form, including one without the guard, fails."""
     expr = " ".join(str(expr).replace("${{", "").replace("}}", "").split())
-    m = EVENT_ALLOWLIST.match(expr)
-    if not m:
-        raise AssertionError("if 条件不是 github.event_name 白名单形式: %r" % expr)
-    return set(re.findall(r"'(\w+)'", expr))
+    gate = DEPLOY_GATE.match(expr)
+    if not gate:
+        raise AssertionError("if 条件不是「(github.event_name 白名单) && 默认分支」形式: %r" % expr)
+    events = gate.group("events")
+    if not EVENT_ALLOWLIST.match(events):
+        raise AssertionError("if 条件里的事件部分不是 github.event_name 白名单: %r" % events)
+    return set(re.findall(r"'(\w+)'", events))
+
+
+def deploy_gates(wf):
+    """The `if:` of the deploy job and of the upload step, in that order."""
+    upload = [s for s in wf["jobs"]["build"]["steps"]
+              if str(s.get("uses", "")).startswith("actions/upload-pages-artifact@")]
+    return [wf["jobs"]["deploy"].get("if"), upload[0].get("if") if upload else None]
 
 
 def step_index(steps, pred, what):
@@ -189,6 +205,20 @@ class WorkflowStructureTest(unittest.TestCase):
                 self.assertIsInstance(minutes, int)
                 self.assertGreater(minutes, 0)
                 self.assertLessEqual(minutes, 60)
+
+    def test_deploy_and_upload_only_on_default_branch(self):
+        for expr in deploy_gates(self.wf):
+            self.assertEqual(allowed_events(expr), DEPLOY_EVENTS)
+            self.assertIn(DEFAULT_BRANCH_GUARD, expr)
+
+    def test_gate_without_branch_guard_is_rejected(self):
+        # The check must bite: the same workflow with the guard removed fails it.
+        text = WORKFLOW.read_text(encoding="utf-8")
+        self.assertEqual(text.count(" && " + DEFAULT_BRANCH_GUARD), 2)
+        stripped = yaml.safe_load(text.replace(" && " + DEFAULT_BRANCH_GUARD, ""))
+        for expr in deploy_gates(stripped):
+            with self.assertRaises(AssertionError):
+                allowed_events(expr)
 
     def test_no_step_may_fail_silently(self):
         for name, job in self.jobs.items():

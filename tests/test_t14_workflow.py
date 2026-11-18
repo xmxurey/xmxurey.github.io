@@ -28,9 +28,10 @@ def triggers(doc):
     return doc["on"] if "on" in doc else doc[True]
 
 
-def eval_if(expr, event, ref="refs/heads/hexo"):
+def eval_if(expr, event, ref="refs/heads/hexo", default_branch="hexo"):
     """Tiny evaluator for GitHub `if:` expressions made of ==, !=, &&, ||, !, parens,
-    and github.event_name / github.ref. Anything else raises AssertionError."""
+    github.event_name / github.ref / github.event.repository.default_branch, and
+    format('<literal>', <context>). Anything else raises AssertionError."""
     if expr is None:
         return True
     if isinstance(expr, bool):
@@ -39,8 +40,15 @@ def eval_if(expr, event, ref="refs/heads/hexo"):
     m = re.fullmatch(r"\$\{\{(.*)\}\}", s, re.S)
     if m:
         s = m.group(1).strip()
-    ctx = {"github.event_name": event, "github.ref": ref}
-    tokens = re.findall(r"'[^']*'|github\.[a-z_]+|==|!=|&&|\|\||!|\(|\)|\s+|.", s)
+    ctx = {"github.event_name": event, "github.ref": ref,
+           "github.event.repository.default_branch": default_branch}
+
+    def fmt(call):
+        if call.group(2) not in ctx:
+            raise AssertionError("evaluator: unsupported context %s" % call.group(2))
+        return "'%s'" % call.group(1).replace("{0}", ctx[call.group(2)])
+    s = re.sub(r"format\(\s*'([^']*)'\s*,\s*(github\.[a-z_.]+)\s*\)", fmt, s)
+    tokens = re.findall(r"'[^']*'|github\.[a-z_.]+|==|!=|&&|\|\||!|\(|\)|\s+|.", s)
     out = []
     for t in tokens:
         if t.isspace():
@@ -77,6 +85,9 @@ class EvalSelfTest(unittest.TestCase):
                                 "workflow_dispatch"))
         with self.assertRaises(AssertionError):
             eval_if("contains(github.ref, 'x')", "push")
+        guard = "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)"
+        self.assertTrue(eval_if(guard, "push", "refs/heads/main", default_branch="main"))
+        self.assertFalse(eval_if(guard, "push", "refs/heads/hexo", default_branch="main"))
 
 
 class Triggers(unittest.TestCase):
@@ -137,6 +148,10 @@ class Deploy(unittest.TestCase):
         self.assertTrue(runs_on(c, "workflow_dispatch"))
         # unknown events must not deploy either
         self.assertFalse(runs_on(c, "schedule"))
+        # only the default branch deploys: a dispatch on another branch must not publish it
+        self.assertFalse(runs_on(c, "workflow_dispatch", "refs/heads/feature"))
+        self.assertFalse(runs_on(c, "push", "refs/heads/feature"))
+        self.assertFalse(runs_on(c, "workflow_dispatch", "refs/tags/v1.0.0"))
 
 
 class Build(unittest.TestCase):
@@ -176,6 +191,8 @@ class Build(unittest.TestCase):
         self.assertFalse(runs_on(c, "pull_request"))
         self.assertTrue(runs_on(c, "push"))
         self.assertTrue(runs_on(c, "workflow_dispatch"))
+        self.assertFalse(runs_on(c, "workflow_dispatch", "refs/heads/feature"))
+        self.assertFalse(runs_on(c, "push", "refs/heads/feature"))
 
     def test_checks_not_skippable(self):
         for cmd in ("make tools", "make build", "make test"):
