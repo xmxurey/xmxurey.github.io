@@ -1,7 +1,5 @@
 """T02 independent tests (offline): fetch_tools.sh via file:// fake sources, fake uname, fabricated markers."""
 import os
-import subprocess
-import sys
 import tempfile
 import unittest
 
@@ -84,7 +82,7 @@ class Platform(unittest.TestCase):
 
 
 class Markers(unittest.TestCase):
-    """Fabricated installed TOOLS_DIR: real (offline-built) venv + fake hugo + markers."""
+    """Fabricated installed TOOLS_DIR: fake py/bin/python + fake hugo + markers (no venv, no network)."""
 
     def _build(self, td, hugo_marker=None, py_marker=None):
         _, up = h.arch_names()
@@ -100,7 +98,18 @@ class Markers(unittest.TestCase):
         os.chmod(os.path.join(hd, "hugo"), 0o755)
         with open(os.path.join(hd, ".verified-sha256"), "w") as f:
             f.write((hugo_marker or pin) + "\n")
-        subprocess.run([sys.executable, "-m", "venv", os.path.join(tools, "py")], check=True, capture_output=True)
+        # Stand-in for an installed venv: answers only `-m pagefind --version`, so a correct
+        # skip never touches pip / PyPI; anything else fails loudly.
+        pf_v = [l.split("=", 1)[1] for l in h.versions_lines() if l.startswith("PAGEFIND_VERSION=")][0]
+        py_bin = os.path.join(tools, "py", "bin", "python")
+        os.makedirs(os.path.dirname(py_bin))
+        with open(py_bin, "w") as f:
+            f.write('#!/bin/sh\n'
+                    'if [ "$1 $2 $3" = "-m pagefind --version" ]; then echo "pagefind %s"; exit 0; fi\n'
+                    'echo "fake venv python: unexpected call: $*" >&2; exit 97\n' % pf_v)
+        os.chmod(py_bin, 0o755)
+        with open(os.path.join(tools, "py", "sentinel"), "w") as f:
+            f.write("kept only if the python step is skipped\n")
         with open(os.path.join(tools, "py", ".verified-requirements-sha256"), "w") as f:
             f.write((py_marker or h.sha256_file(os.path.join(h.ROOT, "tools/requirements.txt"))) + "\n")
         return tools, hd
@@ -108,10 +117,15 @@ class Markers(unittest.TestCase):
     def test_matching_markers_skip_everything_offline(self):
         with tempfile.TemporaryDirectory() as td:
             tools, hd = self._build(td)
+            py_marker = os.path.join(tools, "py", ".verified-requirements-sha256")
+            marker_ino = os.stat(py_marker).st_ino
             r = h.run_script(h.ROOT, tools, "file://" + os.path.join(td, "nonexistent"))
             self.assertEqual(r.returncode, 0, r.stderr)
             with open(os.path.join(hd, "hugo")) as f:
                 self.assertIn("echo hugo", f.read())  # untouched
+            # python step really skipped: py/ not rebuilt, marker untouched
+            self.assertTrue(os.path.exists(os.path.join(tools, "py", "sentinel")), r.stdout + r.stderr)
+            self.assertEqual(os.stat(py_marker).st_ino, marker_ino)
 
     def test_stale_hugo_marker_triggers_refetch_and_fails(self):
         with tempfile.TemporaryDirectory() as td:
