@@ -1,0 +1,50 @@
+baseURL = "https://xmxurey.github.io/"
+title = "墨问黑白"
+theme = "PaperMod"
+defaultContentLanguage = "zh-cn"
+locale = "zh-CN"
+hasCJKLanguage = true
+timeZone = "Asia/Shanghai"
+enableRobotsTXT = true
+
+[taxonomies]
+  tag = "tags"
+
+[services.rss]
+  limit = 30
+
+[markup.goldmark.renderer]
+  unsafe = false
+
+[params]
+  mainSections = ["posts"]
+  author = "Mersin"
+
+  [params.homeInfoParams]
+    Title = "墨问黑白"
+    Content = "（个人简介待用户填写）"
+
+[[menus.main]]
+  name = "博客"
+  pageRef = "/posts"
+  weight = 10
+
+[[menus.main]]
+  name = "每日精选"
+  pageRef = "/daily"
+  weight = 20
+
+[[menus.main]]
+  name = "归档"
+  pageRef = "/archives"
+  weight = 30
+
+[[menus.main]]
+  name = "标签"
+  pageRef = "/tags"
+  weight = 40
+
+[[menus.main]]
+  name = "搜索"
+  pageRef = "/search"
+  weight = 50
