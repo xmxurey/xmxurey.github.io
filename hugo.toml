@@ -19,6 +19,8 @@ enableRobotsTXT = true
 [params]
   mainSections = ["posts"]
   author = "Mersin"
+  ShowReadingTime = true
+  ShowPostNavLinks = true
 
   [params.homeInfoParams]
     Title = "墨问黑白"
