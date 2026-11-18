@@ -1,0 +1,126 @@
+# 发布隐私规则：三层检查共用的唯一来源。
+# L1/L3（scripts/check_site.py）用 tomllib 读，L2（Hugo 模板闸门）用 site.Data.publish_rules 读。
+#
+# 文本规则的 pattern 只是字面子串，不是正则。
+# pattern 不得含双引号 "、反斜杠 \ 和控制字符（U+0000-U+001F、U+007F-U+009F）。
+# scope = "all" 套用于所有内容；scope = "daily" 只套用于 daily 文章。
+
+rules_version = 1
+
+# 任何位置都不许出现的 front matter 键名。
+forbidden_keys = ["relevant_to_me", "why_relevant"]
+
+# ---- scope = "all" ----
+
+[[text]]
+id = "self-relevant"
+pattern = "与我相关"
+scope = "all"
+
+[[text]]
+id = "involves"
+pattern = "〔涉及"
+scope = "all"
+
+[[text]]
+id = "must-read"
+pattern = "今日必读"
+scope = "all"
+
+[[text]]
+id = "fetch-error"
+pattern = "抓取异常"
+scope = "all"
+
+[[text]]
+id = "field-relevant"
+pattern = "relevant_to_me"
+scope = "all"
+
+[[text]]
+id = "field-why"
+pattern = "why_relevant"
+scope = "all"
+
+# ---- scope = "daily" ----
+
+[[text]]
+id = "bracket-open"
+pattern = "〔"
+scope = "daily"
+
+[[text]]
+id = "bracket-close"
+pattern = "〕"
+scope = "daily"
+
+[[text]]
+id = "todo-dash"
+pattern = "- [ ]"
+scope = "daily"
+
+[[text]]
+id = "done-dash"
+pattern = "- [x]"
+scope = "daily"
+
+[[text]]
+id = "done-dash-upper"
+pattern = "- [X]"
+scope = "daily"
+
+[[text]]
+id = "todo-star"
+pattern = "* [ ]"
+scope = "daily"
+
+[[text]]
+id = "shortcode"
+pattern = "{{<"
+scope = "daily"
+
+[[text]]
+id = "shortcode-md"
+pattern = "{{%"
+scope = "daily"
+
+[[text]]
+id = "image"
+pattern = "!["
+scope = "daily"
+
+[[text]]
+id = "skip-hint"
+pattern = "可略过"
+scope = "daily"
+
+[[text]]
+id = "reader-focus"
+pattern = "读者关注"
+scope = "daily"
+
+[[text]]
+id = "i-hold"
+pattern = "我持有"
+scope = "daily"
+
+[[text]]
+id = "my-card"
+pattern = "我的卡"
+scope = "daily"
+
+# ---- daily 文章的结构约束 ----
+
+[daily]
+streams = ["digest", "points"]
+accepted_contracts = [1]
+item_max_chars = 600
+# Hugo 自动加进 front matter 的键，检查 daily 文章的键集合时要放行。
+hugo_auto_keys = ["iscjklanguage", "lastmod", "publishdate"]
+# site_cascade_keys：站点配置的 [[cascade]] 会给每篇页面注入这些键；
+# L2 检查键集合时把它们当作合法的额外键。当前站点没有 cascade，所以为空。
+site_cascade_keys = []
+
+[daily.contracts."1"]
+required_keys = ["title", "date", "contract"]
+optional_keys = ["description", "tags", "draft"]
