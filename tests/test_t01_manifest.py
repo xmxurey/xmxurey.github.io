@@ -7,9 +7,6 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-AMD64 = "841a5462853aefc9942e4de1e8a5d75584b6a5181941e6ad3f1d745190e03cd8"
-ARM64 = "6f57f13bc47c000c0d36c7f5a446d6c06f7956d8e102cc2a13735e0c0225b2d2"
-
 
 def run(args, **kw):
     env = kw.pop("env", None)
@@ -24,75 +21,78 @@ def make_n(*args, env=None):
     return run(["make", "-n", *args], env=e)
 
 
-class VersionsEnv(unittest.TestCase):
-    def lines(self):
-        with open(os.path.join(ROOT, "tools/versions.env"), encoding="utf-8") as f:
-            return f.read().splitlines()
+def read_env():
+    with open(os.path.join(ROOT, "tools/versions.env"), encoding="utf-8") as f:
+        return f.read().splitlines()
 
-    def test_exact_four_lines_values(self):
-        lines = self.lines()
-        self.assertEqual(len(lines), 4)
+
+def make_value(var):
+    with tempfile.TemporaryDirectory() as td:
+        wrapper = os.path.join(td, "probe.mk")
+        with open(wrapper, "w") as f:
+            f.write("include %s/Makefile\nprint-%%:\n\t@echo $($*)\n" % ROOT)
+        r = subprocess.run(["make", "--no-print-directory", "-f", wrapper, "-C", ROOT, "print-" + var],
+                           capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    return r.stdout.strip()
+
+
+class VersionsEnv(unittest.TestCase):
+    """Structure only; the values live solely in tools/versions.env (single source)."""
+
+    KEYS = ["HUGO_VERSION", "HUGO_SHA256_LINUX_AMD64", "HUGO_SHA256_LINUX_ARM64", "PAGEFIND_VERSION"]
+
+    def parsed(self):
         d = {}
-        for ln in lines:
+        for ln in read_env():
             self.assertRegex(ln, r"^[A-Z0-9_]+=[^\s\"']+$")
             k, v = ln.split("=", 1)
             d[k] = v
-        self.assertEqual(d, {
-            "HUGO_VERSION": "0.170.1",
-            "HUGO_SHA256_LINUX_AMD64": AMD64,
-            "HUGO_SHA256_LINUX_ARM64": ARM64,
-            "PAGEFIND_VERSION": "1.6.0",
-        })
+        return d
 
-    def test_shell_source(self):
-        r = run(["sh", "-c", ". tools/versions.env; echo $HUGO_VERSION $PAGEFIND_VERSION $HUGO_SHA256_LINUX_ARM64"])
-        self.assertEqual(r.returncode, 0)
-        self.assertEqual(r.stdout.split(), ["0.170.1", "1.6.0", ARM64])
+    def test_exact_four_keys_and_shapes(self):
+        lines = read_env()
+        self.assertEqual(len(lines), 4)
+        d = self.parsed()
+        self.assertEqual(sorted(d), sorted(self.KEYS))
+        for k in ("HUGO_SHA256_LINUX_AMD64", "HUGO_SHA256_LINUX_ARM64"):
+            self.assertRegex(d[k], r"^[0-9a-f]{64}$")
+        for k in ("HUGO_VERSION", "PAGEFIND_VERSION"):
+            self.assertRegex(d[k], r"^\d+\.\d+\.\d+$")
 
-    def test_make_include_reads_same_values(self):
-        # Make-side: Makefile must include versions.env; probe with a wrapper makefile.
-        with tempfile.TemporaryDirectory() as td:
-            wrapper = os.path.join(td, "probe.mk")
-            with open(wrapper, "w") as f:
-                f.write("include %s/Makefile\n"
-                        "print-%%:\n\t@echo $($*)\n" % ROOT)
-            r = subprocess.run(["make", "--no-print-directory", "-f", wrapper, "-C", ROOT, "print-HUGO_VERSION"],
-                               capture_output=True, text=True)
-            self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertEqual(r.stdout.strip(), "0.170.1")
-            r = subprocess.run(["make", "--no-print-directory", "-f", wrapper, "-C", ROOT, "print-HUGO_SHA256_LINUX_AMD64"],
-                               capture_output=True, text=True)
-            self.assertEqual(r.stdout.strip(), AMD64)
-            r = subprocess.run(["make", "--no-print-directory", "-f", wrapper, "-C", ROOT, "print-PAGEFIND_VERSION"],
-                               capture_output=True, text=True)
-            self.assertEqual(r.stdout.strip(), "1.6.0")
+    def test_shell_and_make_read_same_values(self):
+        d = self.parsed()
+        for k in self.KEYS:
+            r = run(["sh", "-c", ". tools/versions.env; echo $" + k])
+            self.assertEqual(r.returncode, 0)
+            self.assertEqual(r.stdout.strip(), d[k])
+            self.assertEqual(make_value(k), d[k])
 
 
 class Requirements(unittest.TestCase):
-    """Only exercised through pip (file not read). Needs network."""
+    """Offline structure checks. Real downloads: tests/online_requirements.py."""
 
-    def pip(self, platform, pyver):
-        with tempfile.TemporaryDirectory() as td:
-            r = run(["python3", "-m", "pip", "download", "--no-deps", "--only-binary", ":all:",
-                     "--require-hashes", "-r", "tools/requirements.txt", "-d", td,
-                     "--platform", platform, "--python-version", pyver])
-            names = sorted(os.listdir(td))
-            return r, names
+    def lines(self):
+        with open(os.path.join(ROOT, "tools/requirements.txt"), encoding="utf-8") as f:
+            text = f.read().replace("\\\n", " ")
+        return [l for l in text.splitlines() if l.strip() and not l.lstrip().startswith("#")]
 
-    def test_acceptance_command(self):
-        r, names = self.pip("manylinux2014_x86_64", "3.12")
-        self.assertEqual(r.returncode, 0, r.stderr[-800:])
-        joined = " ".join(names).lower()
-        self.assertIn("pyyaml-6.0.3", joined)
-        self.assertIn("pagefind-1.6.0", joined)
-        self.assertIn("pagefind_bin_extended-1.6.0", joined)
+    def test_three_pins_each_with_hash(self):
+        by_name = {}
+        for ln in self.lines():
+            name = ln.split("==")[0].strip()
+            by_name[name] = ln
+        self.assertEqual(sorted(by_name), sorted(["pagefind[extended]", "pagefind-bin-extended", "PyYAML"]))
+        for name, ln in by_name.items():
+            with self.subTest(name=name):
+                self.assertRegex(ln, r"==\d+\.\d+\.\d+\s")
+                self.assertRegex(ln, r"--hash=sha256:[0-9a-f]{64}")
 
-    def test_matrix(self):
-        for plat in ("manylinux2014_x86_64", "manylinux2014_aarch64"):
-            for py in ("3.11", "3.12", "3.13"):
-                with self.subTest(platform=plat, python=py):
-                    r, _ = self.pip(plat, py)
-                    self.assertEqual(r.returncode, 0, r.stderr[-800:])
+    def test_pagefind_versions_match_versions_env(self):
+        want = dict(l.split("=", 1) for l in read_env())["PAGEFIND_VERSION"]
+        got = {l.split("==")[0].strip(): re.match(r"\S+==(\S+)", l).group(1) for l in self.lines()}
+        self.assertEqual(got["pagefind[extended]"], want)
+        self.assertEqual(got["pagefind-bin-extended"], want)
 
 
 class Gitignore(unittest.TestCase):
