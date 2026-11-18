@@ -1,0 +1,16 @@
+{{- define "main" }}
+
+<header class="page-header">
+    <h1>{{ .Title }}</h1>
+</header>
+
+<link href="/pagefind/pagefind-ui.css" rel="stylesheet">
+<div id="search"></div>
+<script src="/pagefind/pagefind-ui.js"></script>
+<script>
+    window.addEventListener("DOMContentLoaded", function () {
+        new PagefindUI({ element: "#search", showSubResults: false, resetStyles: false });
+    });
+</script>
+
+{{- end }}{{/* end main */}}

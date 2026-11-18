@@ -1,0 +1,41 @@
+{{- /* 首页只收 mainSections（博客）；栏目 RSS 收该栏目含子栏目的全部文章；其余沿用 .Pages。 */ -}}
+{{- $pages := slice }}
+{{- if .IsHome }}
+  {{- $pages = where site.RegularPages "Section" "in" site.Params.mainSections }}
+{{- else if .IsSection }}
+  {{- $pages = .RegularPagesRecursive }}
+{{- else }}
+  {{- $pages = .Pages }}
+{{- end }}
+{{- $pages = where $pages "Params.hiddenInRss" "!=" true }}
+{{- $pages = where $pages "Layout" "not in" (slice "search" "archives") }}
+{{- $pages = $pages.ByPublishDate.Reverse }}
+{{- $limit := site.Config.Services.RSS.Limit }}
+{{- if ge $limit 1 }}
+{{- $pages = $pages | first $limit }}
+{{- end }}
+{{- printf "<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?>" | safeHTML }}
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>{{ if or .IsHome (eq .Title site.Title) }}{{ site.Title }}{{ else }}{{ .Title }} - {{ site.Title }}{{ end }}</title>
+    <link>{{ .Permalink }}</link>
+    <description>{{ site.Title }}{{ if not .IsHome }} · {{ .Title }}{{ end }}</description>
+    <generator>Hugo</generator>
+    <language>{{ site.Language.Locale }}</language>
+    {{- with index $pages 0 }}
+    <lastBuildDate>{{ .Lastmod.Format "Mon, 02 Jan 2006 15:04:05 -0700" | safeHTML }}</lastBuildDate>
+    {{- end }}
+    {{- with .OutputFormats.Get "RSS" }}
+    {{ printf "<atom:link href=%q rel=\"self\" type=%q />" .Permalink .MediaType | safeHTML }}
+    {{- end }}
+    {{- range $pages }}
+    <item>
+      <title>{{ .Title }}</title>
+      <link>{{ .Permalink }}</link>
+      <pubDate>{{ .PublishDate.Format "Mon, 02 Jan 2006 15:04:05 -0700" | safeHTML }}</pubDate>
+      <guid>{{ .Permalink }}</guid>
+      <description>{{ with .Description }}{{ . | html }}{{ else }}{{ .Summary | html }}{{ end }}</description>
+    </item>
+    {{- end }}
+  </channel>
+</rss>
