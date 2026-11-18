@@ -49,6 +49,8 @@ def copy_site(dst: Path) -> Path:
 
 
 def build(site: Path, dest: Path, *args: str) -> subprocess.CompletedProcess:
+    if Path(site).resolve() == ROOT:
+        raise AssertionError("build() 不能以仓库根为源；先 copy_site")
     return subprocess.run(
         [str(hugo_bin()), "--source", str(site), "--destination", str(dest), *args],
         capture_output=True, text=True)

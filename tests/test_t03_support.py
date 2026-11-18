@@ -76,13 +76,16 @@ class MissingToolsTest(unittest.TestCase):
                 support.hugo_bin()
 
 
+_REAL_TOOLS = support.tools_dir()  # resolved once, before any test overrides TOOLS_DIR
+
+
 class ToolsPresentTest(unittest.TestCase):
     def test_hugo_bin_path_and_version(self):
         v = _versions()["HUGO_VERSION"]
-        with _env(ROOT / ".tools"):
+        with _env(_REAL_TOOLS):
             p = Path(support.hugo_bin())
         self.assertEqual(p.parts[-3:], ("hugo", v, "hugo"))
-        self.assertEqual(p.resolve(), (ROOT / ".tools" / "hugo" / v / "hugo").resolve())
+        self.assertEqual(p.resolve(), (_REAL_TOOLS / "hugo" / v / "hugo").resolve())
         r = subprocess.run([str(p), "version"], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0)
         self.assertIn(v, r.stdout)
@@ -99,7 +102,7 @@ class ToolsPresentTest(unittest.TestCase):
 
     def test_pagefind_cmd_shape_and_version(self):
         v = _versions()["PAGEFIND_VERSION"]
-        with _env(ROOT / ".tools"):
+        with _env(_REAL_TOOLS):
             cmd = support.pagefind_cmd()
         self.assertIsInstance(cmd, list)
         self.assertEqual(cmd[1:], ["-m", "pagefind"])
