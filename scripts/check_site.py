@@ -336,7 +336,11 @@ def _check_body(rel: str, body: str, first_line: int, rules: dict) -> list:
 
 
 def check_daily(path: Path, rel: str, rules: dict) -> list[Violation]:
-    """Contract checks (appendix A) for one daily article; text rules are check_source's job."""
+    """Contract checks (appendix A) for one daily article.
+
+    The line-by-line text rules are check_source's job; this only adds text hits that
+    JSON escapes hide inside decoded front-matter strings.
+    """
     out = []
     path_date = _daily_path_date(rel, rules)
     if path_date is None:
