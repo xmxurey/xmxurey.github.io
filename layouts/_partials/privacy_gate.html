@@ -1,0 +1,83 @@
+{{- /*
+  L2 模板闸门：对页面 P（上下文 .）执行 design 3.2 的 L2 第 1–4、6 条，
+  规则唯一来源是 data/publish_rules.toml。用 hugo.Data 读：Hugo 0.170.1 下 site.Data
+  会报 deprecated（自 0.156.0），读的是同一份数据。
+  违规一律 errorf，Hugo 照常报完所有错误后以非 0 退出。
+  报错只写键名、规则 ID 和文件路径，绝不写字段值或命中的原文。
+  本 partial 不输出任何内容；必须用 partial（不能用 partialCached）调用，
+  调用方式见 extend_head.html。
+*/ -}}
+{{- $p := . -}}
+{{- $path := .RelPermalink -}}
+{{- with .File }}{{ $path = path.Join "content" .Path }}{{ end -}}
+{{- $rules := hugo.Data.publish_rules -}}
+{{- $ok := false -}}
+{{- if $rules -}}
+  {{- if and (isset $rules "forbidden_keys") (isset $rules "text") (isset $rules "daily") -}}
+    {{- if and (isset $rules.daily "accepted_contracts") (isset $rules.daily "contracts") -}}
+      {{- $ok = true -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- if not $ok -}}
+  {{- /* 第 1 条：读不到规则（或缺必需的表）按失败处理。 */ -}}
+  {{- errorf "publish-gate: rules missing" -}}
+{{- else -}}
+  {{- $isDaily := and (eq .Section "daily") .IsPage -}}
+
+  {{- /* 第 2 条：禁用键。Hugo 已把参数键转成小写，所以大小写变体同样命中；值为 false 也算。 */ -}}
+  {{- $forbidden := slice -}}
+  {{- range $rules.forbidden_keys -}}
+    {{- $k := lower . -}}
+    {{- $forbidden = $forbidden | append $k -}}
+    {{- if isset $p.Params $k -}}
+      {{- errorf "publish-gate: forbidden key %q in %s" $k $path -}}
+    {{- end -}}
+  {{- end -}}
+
+  {{- /* 第 3 条：文本规则查正文和序列化后的参数。必须 noHTMLEscape，否则 {{< 会变成 {{<。 */ -}}
+  {{- $raw := .RawContent -}}
+  {{- $params := jsonify (dict "noHTMLEscape" true) .Params -}}
+  {{- range $rules.text -}}
+    {{- if or (eq .scope "all") (and (eq .scope "daily") $isDaily) -}}
+      {{- if or (strings.Contains $raw .pattern) (strings.Contains $params .pattern) -}}
+        {{- errorf "publish-gate: rule %s in %s" .id $path -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+
+  {{- /* 第 4 条：daily 文章的键白名单，按文章声明的 contract 版本取。 */ -}}
+  {{- if $isDaily -}}
+    {{- $contract := printf "%v" .Params.contract -}}
+    {{- $accepted := slice -}}
+    {{- range $rules.daily.accepted_contracts -}}
+      {{- $accepted = $accepted | append (printf "%v" .) -}}
+    {{- end -}}
+    {{- $versions := $accepted -}}
+    {{- if in $accepted $contract -}}
+      {{- $versions = slice $contract -}}
+    {{- else -}}
+      {{- errorf "publish-gate: rule CONTRACT_VERSION in %s" $path -}}
+    {{- end -}}
+    {{- /* contract 无效时，白名单取所有接受版本的并集，仍然逐键检查。 */ -}}
+    {{- $allowed := slice -}}
+    {{- range $versions -}}
+      {{- with index $rules.daily.contracts . -}}
+        {{- range .required_keys }}{{ $allowed = $allowed | append (lower .) }}{{ end -}}
+        {{- range .optional_keys }}{{ $allowed = $allowed | append (lower .) }}{{ end -}}
+      {{- else -}}
+        {{- errorf "publish-gate: rules missing" -}}
+      {{- end -}}
+    {{- end -}}
+    {{- range $rules.daily.hugo_auto_keys }}{{ $allowed = $allowed | append (lower .) }}{{ end -}}
+    {{- range $rules.daily.site_cascade_keys }}{{ $allowed = $allowed | append (lower .) }}{{ end -}}
+    {{- range $k, $_ := .Params -}}
+      {{- if not (or (in $allowed $k) (in $forbidden $k)) -}}
+        {{- /* 键名只在是安全 ASCII 时原样显示，否则显示 ?，防止键名本身带出私人措辞。 */ -}}
+        {{- $shown := "?" -}}
+        {{- if findRE `^[a-z0-9_-]+$` $k -}}{{- $shown = $k -}}{{- end -}}
+        {{- errorf "publish-gate: unknown key %q in %s（若该键来自站点 cascade，请登记到 site_cascade_keys）" $shown $path -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
