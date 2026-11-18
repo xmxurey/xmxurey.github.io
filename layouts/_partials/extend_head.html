@@ -1,0 +1,16 @@
+{{- /*
+  PaperMod 的 head.html 用 partial（未缓存）调用本文件，每个 HTML 页面都会执行。
+  L2 调用方式（design 3.2 第 5 条）：
+  - 每个 HTML 页面检查自己；
+  - 首页另外检查首页自己的 .RegularPagesRecursive：它包含 build.list 为 always 或 local 的
+    全部常规页面（含 render: never、outputs: ["rss"] 的页面），这些页面可能没有自己的 HTML，
+    但内容会经列表页、RSS 漏出。不能换成 site.RegularPages（不含 list: local）。
+  剩余漏洞（list: never 且没有 HTML 输出）见 design 2.1，由 make build 的 L1 / L3 兜底。
+  一律用 partial，不能用 partialCached：缓存会让闸门对后续页面不再执行。
+*/ -}}
+{{- partial "privacy_gate.html" . -}}
+{{- if .IsHome -}}
+  {{- range .RegularPagesRecursive -}}
+    {{- partial "privacy_gate.html" . -}}
+  {{- end -}}
+{{- end -}}
