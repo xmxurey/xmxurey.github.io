@@ -242,5 +242,66 @@ class InvocationTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr[-2000:])
 
 
+class ActionPinCheckerOfflineTest(unittest.TestCase):
+    """The pin checker's comparison logic, with `git ls-remote` replaced by the
+    answers GitHub gives for the pinned tags (taken from the workflow itself)."""
+
+    def setUp(self):
+        from tests import online_action_pins
+        self.pins = online_action_pins
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.copy = self.tmp / "pages.yml"
+        shutil.copyfile(WORKFLOW, self.copy)
+        self.remote = {}
+        for line in WORKFLOW.read_text(encoding="utf-8").splitlines():
+            m = re.search(r"uses:\s*([\w.-]+/[\w.-]+)[\w./-]*@([0-9a-f]{40})\s+#\s+(\S+)", line)
+            if m:
+                self.remote[(m.group(1), m.group(3))] = (
+                    "%s\trefs/tags/%s\n" % (m.group(2), m.group(3)))
+
+    def fake_ls_remote(self, repo, tag):
+        return self.remote.get((repo, tag), "")
+
+    def problems(self):
+        return self.pins.check_file(self.copy, ls_remote=self.fake_ls_remote)
+
+    def edit_first_pin(self, fn):
+        lines = self.copy.read_text(encoding="utf-8").splitlines(keepends=True)
+        for i, line in enumerate(lines):
+            if "uses:" in line:
+                lines[i] = fn(line)
+                break
+        self.copy.write_text("".join(lines), encoding="utf-8")
+
+    def test_unchanged_copy_passes(self):
+        self.assertEqual(self.problems(), [])
+
+    def test_one_hex_digit_changed_fails(self):
+        def flip(line):
+            m = re.search(r"@([0-9a-f]{40})", line)
+            sha = m.group(1)
+            bad = ("0" if sha[-1] != "0" else "1")
+            return line.replace(sha, sha[:-1] + bad)
+        self.edit_first_pin(flip)
+        self.assertEqual(len(self.problems()), 1)
+
+    def test_missing_version_comment_fails(self):
+        self.edit_first_pin(lambda line: line.split("#")[0].rstrip() + "\n")
+        self.assertEqual(len(self.problems()), 1)
+
+    def test_peeled_tag_line_wins(self):
+        out = ("1111111111111111111111111111111111111111\trefs/tags/v1.2.3\n"
+               "2222222222222222222222222222222222222222\trefs/tags/v1.2.3^{}\n")
+        self.assertEqual(self.pins.expected_sha(out, "v1.2.3"),
+                         "2222222222222222222222222222222222222222")
+        self.assertEqual(self.pins.expected_sha(out.splitlines()[0], "v1.2.3"),
+                         "1111111111111111111111111111111111111111")
+        self.assertIsNone(self.pins.expected_sha("", "v1.2.3"))
+
+    def test_default_targets_only_repo_root_workflows(self):
+        self.assertEqual(self.pins.default_workflows(), [WORKFLOW])
+
+
 if __name__ == "__main__":
     unittest.main()
