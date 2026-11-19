@@ -13,6 +13,8 @@ import tarfile
 import tempfile
 import unittest
 
+from tests import support
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = "scripts/fetch_tools.sh"
 PIP_FLAGS = ["--require-hashes", "--only-binary", ":all:", "--no-deps"]
@@ -121,9 +123,7 @@ class FetchToolsCase(unittest.TestCase):
             f.write("".join("%s=%s\n" % kv for kv in d.items()))
 
     def env(self, **extra):
-        e = dict(os.environ)
-        for k in ("TOOLS_DIR", "HUGO_DOWNLOAD_BASE"):
-            e.pop(k, None)
+        e = support.make_env(HUGO_DOWNLOAD_BASE=None)
         e.update(
             PATH=self.bin + os.pathsep + os.environ["PATH"],
             TOOLS_DIR=self.tools,

@@ -5,6 +5,8 @@ import subprocess
 import tempfile
 import unittest
 
+from tests import support
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
@@ -14,11 +16,7 @@ def run(args, **kw):
 
 
 def make_n(*args, env=None):
-    e = dict(os.environ)
-    e.pop("TOOLS_DIR", None)
-    if env:
-        e.update(env)
-    return run(["make", "-n", *args], env=e)
+    return run(["make", "-n", *args], env=support.make_env(**(env or {})))
 
 
 def read_env():
@@ -32,7 +30,7 @@ def make_value(var):
         with open(wrapper, "w") as f:
             f.write("include %s/Makefile\nprint-%%:\n\t@echo $($*)\n" % ROOT)
         r = subprocess.run(["make", "--no-print-directory", "-f", wrapper, "-C", ROOT, "print-" + var],
-                           capture_output=True, text=True)
+                           capture_output=True, text=True, env=support.make_env())
     assert r.returncode == 0, r.stderr
     return r.stdout.strip()
 
@@ -164,7 +162,7 @@ class MakeTargets(unittest.TestCase):
             with open(wrapper, "w") as f:
                 f.write("include %s/Makefile\n"
                         "probe:\n\t@echo \"[$$TOOLS_DIR]\"\n" % ROOT)
-            e = {k: v for k, v in os.environ.items() if k != "TOOLS_DIR"}
+            e = support.make_env()
             r = subprocess.run(["make", "--no-print-directory", "-f", wrapper, "-C", ROOT, "probe"], capture_output=True, text=True, env=e)
             self.assertEqual(r.stdout.strip(), "[.tools]", r.stderr)
             r = subprocess.run(["make", "--no-print-directory", "-f", wrapper, "-C", ROOT, "probe", "TOOLS_DIR=/z"],

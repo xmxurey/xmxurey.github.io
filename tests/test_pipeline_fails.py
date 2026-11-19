@@ -33,7 +33,7 @@ EXTERNAL_RESOURCE_RES = [
 def make_build(site, tools_dir=None):
     tools = tools_dir or support.tools_dir()
     return subprocess.run(["make", "-s", "-C", str(site), "build", "TOOLS_DIR=%s" % tools],
-                          capture_output=True, text=True)
+                          capture_output=True, text=True, env=support.make_env())
 
 
 def snapshot(directory):

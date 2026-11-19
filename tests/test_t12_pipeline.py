@@ -32,7 +32,7 @@ def _tools():
 def make_build(site, tools=None):
     tools = tools or _tools()
     return subprocess.run(["make", "-C", str(site), "build", "TOOLS_DIR=%s" % tools],
-                          capture_output=True, text=True, timeout=600)
+                          capture_output=True, text=True, timeout=600, env=support.make_env())
 
 
 def tree_digest(root):

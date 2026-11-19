@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 import unittest
 
+from tests import support
 from tests import t02_helpers as h
 
 
@@ -15,8 +16,7 @@ class Online(unittest.TestCase):
         before = h.git_status()
         with tempfile.TemporaryDirectory() as td:
             tools = os.path.join(td, "tools_out")
-            env = dict(os.environ)
-            env.pop("HUGO_DOWNLOAD_BASE", None)
+            env = support.make_env(HUGO_DOWNLOAD_BASE=None)
             r = subprocess.run(["make", "tools", "TOOLS_DIR=" + tools], cwd=h.ROOT, env=env,
                                capture_output=True, text=True, timeout=900)
             self.assertEqual(r.returncode, 0, r.stderr)

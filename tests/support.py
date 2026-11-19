@@ -9,6 +9,24 @@ ROOT = Path(__file__).resolve().parent.parent
 _IGNORED = ("public", "public.next", "resources", ".tools", ".git", "__pycache__")
 
 
+# What an outer `make test` hands its children.  MAKEFLAGS carries command-line variables
+# such as TOOLS_DIR=/x, which beat both the environment and a nested make's defaults.
+_OUTER_MAKE = ("MAKEFLAGS", "MFLAGS", "MAKELEVEL", "TOOLS_DIR")
+
+
+def make_env(**overrides) -> dict:
+    """Environment for a test's `make` (or make-driven) subprocess: os.environ without the
+    outer make's state, plus `overrides` (a value of None removes the key).  The one exit
+    point for this: every helper that starts make uses it."""
+    env = {k: v for k, v in os.environ.items() if k not in _OUTER_MAKE}
+    for k, v in overrides.items():
+        if v is None:
+            env.pop(k, None)
+        else:
+            env[k] = v
+    return env
+
+
 def _versions():
     out = {}
     for line in (ROOT / "tools" / "versions.env").read_text().splitlines():
