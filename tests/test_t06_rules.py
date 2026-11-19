@@ -39,17 +39,19 @@ class RulesTest(unittest.TestCase):
             cls.data = tomllib.load(f)
         cls.raw = RULES.read_text(encoding="utf-8")
 
+    # Exactly-19-rules and the exact top-level key set are the acceptance snapshot
+    # (tests/snapshot_acceptance.py).  Permanently: nothing specified may disappear or
+    # change; rules added later with the user's consent are fine.
     def test_top_level_keys(self):
-        self.assertEqual(set(self.data), {"rules_version", "forbidden_keys", "text", "daily"})
+        self.assertLessEqual({"rules_version", "forbidden_keys", "text", "daily"}, set(self.data))
         self.assertEqual(self.data["rules_version"], 1)
-        self.assertEqual(self.data["forbidden_keys"], ["relevant_to_me", "why_relevant"])
+        self.assertLessEqual({"relevant_to_me", "why_relevant"}, set(self.data["forbidden_keys"]))
 
-    def test_text_rules_exact(self):
+    def test_specified_text_rules_present(self):
         text = self.data["text"]
-        self.assertEqual(len(text), 19)
         for t in text:
             self.assertEqual(set(t), {"id", "pattern", "scope"})
-        self.assertEqual({(t["id"], t["pattern"], t["scope"]) for t in text}, EXPECTED)
+        self.assertLessEqual(EXPECTED, {(t["id"], t["pattern"], t["scope"]) for t in text})
 
     def test_daily_section(self):
         d = self.data["daily"]

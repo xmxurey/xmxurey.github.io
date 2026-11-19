@@ -42,6 +42,7 @@ Hugo 和 Pagefind 不用自己装：`make tools` 按 `tools/versions.env` 与 `t
 | `tests/online_requirements.py` | `python3 -m tests.online_requirements` | `requirements.txt` 的哈希在每个支持的平台上都能下载（联网 PyPI） |
 | `tests/online_t02_tools.py` | `.tools/py/bin/python -m unittest -v tests.online_t02_tools` | 工具获取脚本的联网验证 |
 | `tests/online_t05_tarball.py` | `python3 -m tests.online_t05_tarball` | `themes/PaperMod/` 与固定的上游 tarball 一致（联网） |
+| `tests/snapshot_acceptance.py` | `.tools/py/bin/python -m unittest -v tests.snapshot_acceptance` | 本次迁移验收时的数据快照（恰好两篇博客、还没有每日精选、恰好 19 条文本规则、`baseURL` 等于设计值、首页简介是占位文字）；内容或域名变了以后预期会失败，所以不进 `make test` |
 | `tests/history_t04_migration.py` | `.tools/py/bin/python -m tests.history_t04_migration` | 迁移的文章与 git 历史里的 Hexo 原文一致（需要历史提交 `ee09163`） |
 
 永久测试都能离线运行，也不依赖 git 历史；依赖历史的核对只放在上面这个手动模块里。
@@ -101,9 +102,8 @@ node tests/search_smoke.mjs <站点 URL> <查询 JSON 文件> <输出 JSON 文�
 域名只写在 `hugo.toml` 的 `baseURL` 一处。产物和 `static/` 里不放 `CNAME` 或其他域名文件。换域名的步骤：
 
 1. 改 `hugo.toml` 的 `baseURL`；
-2. 同步更新 `tests/test_t09_site.py` 里写死 `baseURL` 的三处断言（robots.txt 的 Sitemap 行、`sitemap.xml` 内容、`cfg["baseURL"]` 相等），否则 `make test` 会失败、CI 不会部署；
-3. 运行 `make build` 和 `make test`；
-4. 在 Settings → Pages 里配置新域名。
+2. 运行 `make build` 和 `make test`（测试从 `hugo.toml` 读域名，不用改测试）；
+3. 在 Settings → Pages 里配置新域名。
 
 ## 升级 Hugo
 

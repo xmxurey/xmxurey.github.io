@@ -34,7 +34,7 @@ class OutputScanTest(unittest.TestCase):
         self.assertEqual((r.returncode, r.stdout), (0, "共 0 条违规\n"))
 
     def test_each_all_scope_pattern_in_each_text_suffix_fails(self):
-        self.assertEqual(len(ALL_RULES), 6)
+        self.assertGreaterEqual(len(ALL_RULES), 6)
         for rid, pattern in ALL_RULES:
             for suffix in SUFFIXES:
                 with self.subTest(rule=rid, suffix=suffix):

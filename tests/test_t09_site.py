@@ -87,7 +87,7 @@ class BaseBuild(_Base):
     def test_home_info_and_posts_link(self):
         html = self.read("index.html")
         self.assertIn("home-info", html)
-        self.assertRegex(html, r'href="(?:https://xmxurey\.github\.io)?/posts/?"')
+        self.assertRegex(html, r'href="(?:%s)?/posts/?"' % re.escape(support.base_url().rstrip("/")))
 
     def test_ui_strings_chinese(self):
         htmls = [self.read("posts/%s/index.html" % s) for s in POSTS]
@@ -107,7 +107,7 @@ class BaseBuild(_Base):
     def test_robots(self):
         lines = self.read("robots.txt").splitlines()
         self.assertNotIn("Disallow: /", [l.strip() for l in lines])
-        self.assertIn("Sitemap: https://xmxurey.github.io/sitemap.xml",
+        self.assertIn("Sitemap: %ssitemap.xml" % support.base_url(),
                       [l.strip() for l in lines])
 
     def test_no_domain_leak_or_cname(self):
@@ -118,7 +118,7 @@ class BaseBuild(_Base):
                 self.assertNotIn(needle, p.read_bytes(), str(p))
 
     def test_baseurl_in_sitemap(self):
-        self.assertIn("https://xmxurey.github.io/", self.read("sitemap.xml"))
+        self.assertIn(support.base_url(), self.read("sitemap.xml"))
 
     def test_no_external_resources(self):
         bad = ('<script src="http', '<img src="http', "<iframe", "<video",
@@ -135,7 +135,9 @@ class ConfigHygiene(unittest.TestCase):
     def test_hugo_toml_values(self):
         import tomllib
         cfg = tomllib.loads((support.ROOT / "hugo.toml").read_text(encoding="utf-8"))
-        self.assertEqual(cfg["baseURL"], "https://xmxurey.github.io/")
+        # The exact domain is the acceptance snapshot (tests/snapshot_acceptance.py): changing
+        # it is a one-line edit of hugo.toml and must not require touching tests.
+        self.assertRegex(cfg["baseURL"], r"^https://[a-z0-9.-]+/$")
         self.assertEqual(cfg["title"], "墨问黑白")
         self.assertEqual(cfg["defaultContentLanguage"], "zh-cn")
         self.assertEqual(cfg["locale"], "zh-CN")
@@ -150,7 +152,9 @@ class ConfigHygiene(unittest.TestCase):
         self.assertIs(unsafe, False)
         self.assertEqual([m["name"] for m in cfg["menus"]["main"]],
                          ["博客", "每日精选", "归档", "标签", "搜索"])
-        self.assertEqual(cfg["params"]["homeInfoParams"]["Content"], "（个人简介待用户填写）")
+        # Replacing the placeholder intro is an expected edit (README 上线前待办), so only
+        # its presence is permanent; the placeholder text is in tests/snapshot_acceptance.py.
+        self.assertTrue(cfg["params"]["homeInfoParams"]["Content"])
 
     def test_i18n_is_copy_of_theme_zh(self):
         a = (support.ROOT / "i18n" / "zh-cn.yaml").read_text(encoding="utf-8")

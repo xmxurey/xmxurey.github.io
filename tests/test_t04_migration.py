@@ -52,22 +52,16 @@ class TestRemoval(unittest.TestCase):
 
 
 class TestPostsSet(unittest.TestCase):
-    def test_exactly_two_files(self):
-        names = sorted(p.name for p in (ROOT / "content" / "posts").rglob("*")
-                       if p.is_file())
-        self.assertEqual(names, ["the_moon_and_sixpense.md",
-                                 "working-first-5-years-md.md"])
+    # "Exactly these two" is the acceptance snapshot: tests/snapshot_acceptance.py.
+    # Permanently, the migrated posts must stay present and tracked; more may be added.
+    def test_migrated_posts_present(self):
+        for name in POSTS:
+            self.assertTrue((ROOT / "content" / "posts" / (name + ".md")).is_file(), name)
 
-    def test_tracked_posts_exactly_two(self):
-        tracked = [f for f in git("ls-files").splitlines()
-                   if f.startswith("content/posts/")]
-        self.assertEqual(sorted(tracked), [
-            "content/posts/the_moon_and_sixpense.md",
-            "content/posts/working-first-5-years-md.md"])
-
-    def test_other_posts_not_migrated(self):
-        for n in ("hello-world", "build_own_blog", "shadowsocks"):
-            self.assertFalse((ROOT / "content" / "posts" / (n + ".md")).exists())
+    def test_migrated_posts_tracked(self):
+        tracked = set(git("ls-files", "content/posts/").splitlines())
+        for name in POSTS:
+            self.assertIn("content/posts/%s.md" % name, tracked)
 
 
 class TestPost(unittest.TestCase):

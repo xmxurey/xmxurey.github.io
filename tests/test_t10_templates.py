@@ -8,12 +8,12 @@ import unittest
 import xml.etree.ElementTree as ET
 from datetime import date, timedelta
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from tests import support
 
 FIXTURE = support.ROOT / "tests" / "fixtures" / "daily" / "valid" / "content"
-N_POSTS = 2
-N_EXTRA = 31  # 4 个夹具 + 31 个生成 = 35 篇 daily
+N_EXTRA = 31  # 4 个夹具 + 31 个生成 = 至少 35 篇 daily（真实内容里的另算）
 
 
 def _article(d, title):
@@ -32,6 +32,11 @@ def _add_daily(site):
         (d / ("%s.md" % day)).write_text(_article(day, "虚构日报 %s" % day), encoding="utf-8")
 
 
+def _add_daily_and_more(site):
+    _add_daily(site)
+    support.add_more_content(site)
+
+
 def _make(extra=None, args=()):
     tmp = tempfile.TemporaryDirectory()
     root = Path(tmp.name)
@@ -41,6 +46,12 @@ def _make(extra=None, args=()):
     out = root / "out"
     proc = support.build(site, out, *args)
     return tmp, site, out, proc
+
+
+def _expected(cls):
+    """篇数从副本的 content/ 独立推导，不写死今天的数据量。"""
+    articles = support.published_articles(cls.site)
+    cls.n_posts, cls.n_daily = len(articles["posts"]), len(articles["daily"])
 
 
 def _items(path):
@@ -61,10 +72,13 @@ def _pagefind(site, out):
 
 
 class WithDaily(unittest.TestCase):
+    extra = staticmethod(_add_daily)
+
     @classmethod
     def setUpClass(cls):
-        tmp, cls.site, cls.out, cls.proc = _make(_add_daily)
+        tmp, cls.site, cls.out, cls.proc = _make(cls.extra)
         cls.addClassCleanup(tmp.cleanup)
+        _expected(cls)
         assert cls.proc.returncode == 0, cls.proc.stderr[-2000:]
         cls.pf, cls.idx = _pagefind(cls.site, cls.out)
 
@@ -73,7 +87,7 @@ class WithDaily(unittest.TestCase):
         text = (self.out / "index.xml").read_text(encoding="utf-8")
         self.assertNotIn("/daily/", text)
         links = _items(self.out / "index.xml")
-        self.assertEqual(len(links), N_POSTS)
+        self.assertEqual(len(links), min(self.n_posts, support.rss_limit()))
         self.assertTrue(all("/posts/" in l for l in links))
 
     def test_digest_feed_has_daily_links(self):
@@ -94,7 +108,7 @@ class WithDaily(unittest.TestCase):
     def test_daily_feed_limit_30(self):
         links = _items(self.out / "daily" / "index.xml")
         self.assertLessEqual(len(links), 30)
-        self.assertEqual(len(links), 30)  # 共 35 篇，应被截到上限
+        self.assertEqual(len(links), 30)  # 至少 35 篇，应被截到上限
         self.assertEqual(len(set(links)), len(links))
 
     # 验收 2
@@ -110,7 +124,7 @@ class WithDaily(unittest.TestCase):
         self.assertTrue(entry.is_file())
         data = json.loads(entry.read_text(encoding="utf-8"))
         self.assertEqual(list(data["languages"]), ["zh-cn"])
-        self.assertEqual(data["languages"]["zh-cn"]["page_count"], N_POSTS + 4 + N_EXTRA)
+        self.assertEqual(data["languages"]["zh-cn"]["page_count"], self.n_posts + self.n_daily)
 
     # 验收 3
     def test_no_external_resources(self):
@@ -126,7 +140,7 @@ class WithDaily(unittest.TestCase):
             self.assertRegex(flat, r"url=[^>\s]*" + re.escape(target))
 
     def test_list_summary_stops_at_more(self):
-        html = (self.out / "posts" / "index.html").read_text(encoding="utf-8")
+        html = support.section_list_html(self.out, "posts")
         self.assertIn("the_moon_and_sixpense", html)
         entries = re.split(r"<article", html)[1:]
         mine = [e.split("</article>")[0] for e in entries if "the_moon_and_sixpense" in e]
@@ -162,23 +176,31 @@ class WithDaily(unittest.TestCase):
                 self.assertNotIn(needle, p.read_bytes(), str(p.relative_to(out)))
 
 
+class WithDailyAndMoreContent(WithDaily):
+    """回归（终审 C-1）：多一篇博客、多一篇合法 daily，整组断言照样成立。"""
+    extra = staticmethod(_add_daily_and_more)
+
+
 class BaseOnly(unittest.TestCase):
+    extra = None
+
     @classmethod
     def setUpClass(cls):
-        tmp, cls.site, cls.out, cls.proc = _make()
+        tmp, cls.site, cls.out, cls.proc = _make(cls.extra)
         cls.addClassCleanup(tmp.cleanup)
+        _expected(cls)
         assert cls.proc.returncode == 0, cls.proc.stderr[-2000:]
         cls.pf, cls.idx = _pagefind(cls.site, cls.out)
 
-    def test_index_count_equals_posts(self):
+    def test_index_count_equals_articles(self):
         self.assertEqual(self.pf.returncode, 0, self.pf.stderr[-1500:])
         data = json.loads((self.idx / "pagefind" / "pagefind-entry.json").read_text(encoding="utf-8"))
         self.assertEqual(list(data["languages"]), ["zh-cn"])
-        self.assertEqual(data["languages"]["zh-cn"]["page_count"], N_POSTS)
+        self.assertEqual(data["languages"]["zh-cn"]["page_count"], self.n_posts + self.n_daily)
 
     def test_home_feed_posts_only(self):
         links = _items(self.out / "index.xml")
-        self.assertEqual(len(links), N_POSTS)
+        self.assertEqual(len(links), min(self.n_posts, support.rss_limit()))
         self.assertNotIn("/daily/", (self.out / "index.xml").read_text(encoding="utf-8"))
 
     def test_external(self):
@@ -186,6 +208,10 @@ class BaseOnly(unittest.TestCase):
 
     def test_no_mobai(self):
         WithDaily.check_no_text(self, self.out, b"mobai.space")
+
+
+class BaseOnlyAndMoreContent(BaseOnly):
+    extra = staticmethod(support.add_more_content)
 
 
 class OtherBaseURL(unittest.TestCase):
@@ -198,16 +224,18 @@ class OtherBaseURL(unittest.TestCase):
         self.assertEqual(self.proc.returncode, 0, self.proc.stderr[-2000:])
 
     def test_domain_replaced(self):
+        configured = urlsplit(support.base_url()).hostname
         for rel in ("robots.txt", "sitemap.xml", "index.xml"):
             t = (self.out / rel).read_text(encoding="utf-8")
             self.assertIn("example.com", t, rel)
-            self.assertNotIn("xmxurey.github.io", t, rel)
+            self.assertNotIn(configured, t, rel)
 
     def test_no_old_domain_anywhere(self):
+        configured = urlsplit(support.base_url()).hostname.encode()
         for p in self.out.rglob("*"):
             if p.is_file():
                 b = p.read_bytes()
-                self.assertNotIn(b"xmxurey.github.io", b, str(p.relative_to(self.out)))
+                self.assertNotIn(configured, b, str(p.relative_to(self.out)))
                 self.assertNotIn(b"mobai.space", b, str(p.relative_to(self.out)))
 
 

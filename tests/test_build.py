@@ -8,13 +8,13 @@ import tempfile
 import unittest
 from datetime import date, timedelta
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from tests import support
 
 VALID = support.ROOT / "tests" / "fixtures" / "daily" / "valid" / "content"
 BAD_RESOURCES = ('<script src="http', '<img src="http', "<iframe", "<video",
                  "<audio", "<embed", "<object", "disqus", "busuanzi")
-POSTS = 2
 
 
 def _daily_article(d, title):
@@ -36,15 +36,23 @@ def _pagefind(out):
 
 
 def _built(testcls, extra=None, args=()):
+    """Build a site copy; also record on testcls what that copy should publish."""
     tmp = tempfile.TemporaryDirectory()
     testcls.addClassCleanup(tmp.cleanup)
     root = Path(tmp.name)
     site = support.copy_site(root / "site")
     if extra:
         extra(site)
+    articles = support.published_articles(site)
+    testcls.n_posts, testcls.n_daily = len(articles["posts"]), len(articles["daily"])
     out = root / "out"
     proc = support.build(site, out, *args)
     return proc, out
+
+
+def _overlay_valid_and_more(site):
+    _overlay_valid(site)
+    support.add_more_content(site)
 
 
 def _read(out, rel):
@@ -52,11 +60,12 @@ def _read(out, rel):
 
 
 class WithFixtures(unittest.TestCase):
-    """真实站点 + valid 夹具，构建后再跑 Pagefind。"""
+    """真实站点 + valid 夹具，构建后再跑 Pagefind。期望的篇数从副本的 content/ 推导。"""
+    extra = staticmethod(_overlay_valid)
 
     @classmethod
     def setUpClass(cls):
-        cls.proc, cls.out = _built(cls, _overlay_valid)
+        cls.proc, cls.out = _built(cls, cls.extra)
         assert cls.proc.returncode == 0, cls.proc.stderr[-2000:]
         cls.pf = _pagefind(cls.out)
 
@@ -68,7 +77,7 @@ class WithFixtures(unittest.TestCase):
     def test_home_rss_has_no_daily(self):
         xml = _read(self.out, "index.xml")
         self.assertNotIn("/daily/", xml)
-        self.assertEqual(len(re.findall(r"<item>", xml)), POSTS)
+        self.assertEqual(len(re.findall(r"<item>", xml)), min(self.n_posts, support.rss_limit()))
 
     def test_daily_rss_mixes_subsections(self):
         xml = _read(self.out, "daily/index.xml")
@@ -98,12 +107,12 @@ class WithFixtures(unittest.TestCase):
 
     def test_pagefind_indexes_only_articles(self):
         entry = json.loads(_read(self.out, "pagefind/pagefind-entry.json"))
-        self.assertEqual(entry["languages"]["zh-cn"]["page_count"], POSTS + 4)
+        self.assertEqual(entry["languages"]["zh-cn"]["page_count"], self.n_posts + self.n_daily)
 
     def test_index_excludes_site_chrome(self):
         # 菜单词、页脚文字、阅读时间和作者（文章元信息）不应进入任何页面的索引内容
         frags = sorted((self.out / "pagefind" / "fragment").glob("*.pf_fragment"))
-        self.assertEqual(len(frags), POSTS + 4)
+        self.assertEqual(len(frags), self.n_posts + self.n_daily)
         chrome = ("每日精选", "归档", "搜索", "分钟", "Mersin", "PaperMod", "Powered by")
         for f in frags:
             raw = gzip.decompress(f.read_bytes())
@@ -142,7 +151,7 @@ class WithFixtures(unittest.TestCase):
             self.assertIn(target, html, alias)
 
     def test_more_marker_cuts_list_summary(self):
-        html = _read(self.out, "posts/index.html")
+        html = support.section_list_html(self.out, "posts")
         i = html.index("月亮与六便士")
         j = html.index("</article>", i)
         entry = html[i:j]
@@ -153,19 +162,31 @@ class WithFixtures(unittest.TestCase):
         self.assertNotIn("荷兰画家", entry)
 
 
+class WithFixturesAndMoreContent(WithFixtures):
+    """回归（终审 C-1）：多一篇博客、多一篇合法 daily，整组断言照样成立。"""
+    extra = staticmethod(_overlay_valid_and_more)
+
+
 class WithoutFixtures(unittest.TestCase):
+    """真实站点本身：索引只含文章页（今天的真实内容里有几篇就是几篇）。"""
+    extra = None
+
     @classmethod
     def setUpClass(cls):
-        cls.proc, cls.out = _built(cls)
+        cls.proc, cls.out = _built(cls, cls.extra)
         assert cls.proc.returncode == 0, cls.proc.stderr[-2000:]
         cls.pf = _pagefind(cls.out)
 
-    def test_index_count_is_posts_only(self):
+    def test_index_count_is_articles_only(self):
         entry = json.loads(_read(self.out, "pagefind/pagefind-entry.json"))
-        self.assertEqual(entry["languages"]["zh-cn"]["page_count"], POSTS)
+        self.assertEqual(entry["languages"]["zh-cn"]["page_count"], self.n_posts + self.n_daily)
 
     def test_home_rss_no_daily(self):
         self.assertNotIn("/daily/", _read(self.out, "index.xml"))
+
+
+class WithoutFixturesAndMoreContent(WithoutFixtures):
+    extra = staticmethod(support.add_more_content)
 
 
 class DailyFeedLimit(unittest.TestCase):
@@ -205,10 +226,11 @@ class OtherBaseURL(unittest.TestCase):
         assert cls.proc.returncode == 0, cls.proc.stderr[-2000:]
 
     def test_domain_replaced(self):
+        configured = urlsplit(support.base_url()).hostname
         for rel in ("robots.txt", "sitemap.xml", "index.xml"):
             t = _read(self.out, rel)
             self.assertIn("example.com", t, rel)
-            self.assertNotIn("xmxurey.github.io", t, rel)
+            self.assertNotIn(configured, t, rel)
 
 
 if __name__ == "__main__":

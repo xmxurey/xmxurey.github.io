@@ -83,13 +83,23 @@ class Base(unittest.TestCase):
 
 
 class RealSite(Base):
+    more_content = False
+
     @classmethod
     def setUpClass(cls):
         cls._tmp = tempfile.TemporaryDirectory()
         cls.site = support.copy_site(Path(cls._tmp.name) / "site")
-        shutil.copytree(VALID, cls.site / "content", dirs_exist_ok=True)
+        cls.add_content(cls.site)
+        articles = support.published_articles(cls.site)
+        cls.n_articles = len(articles["posts"]) + len(articles["daily"])
         cls.r = make_build(cls.site)
         cls.public = cls.site / "public"
+
+    @classmethod
+    def add_content(cls, site):
+        shutil.copytree(VALID, site / "content", dirs_exist_ok=True)
+        if cls.more_content:
+            support.add_more_content(site)
 
     @classmethod
     def tearDownClass(cls):
@@ -144,20 +154,25 @@ class RealSite(Base):
 
     def test_pagefind_indexes_only_article_pages(self):
         urls = fragment_urls(self.public)
-        self.assertEqual(len(urls), 6, urls)
+        self.assertEqual(len(urls), self.n_articles, urls)
         for u in urls:
             self.assertRegex(u, r"^/(posts/[^/]+|daily/[^/]+/[^/]+)/$")
         entry = json.loads((self.public / "pagefind" / "pagefind-entry.json").read_text())
-        self.assertEqual(entry["languages"]["zh-cn"]["page_count"], 6)
+        self.assertEqual(entry["languages"]["zh-cn"]["page_count"], self.n_articles)
 
     def test_pagefind_yml_is_read(self):
         # metamorphic：删除 pagefind.yml 后，被索引的页面应变多（首页/列表/标签等进索引）
         site = support.copy_site(Path(self._tmp.name) / "noyml")
-        shutil.copytree(VALID, site / "content", dirs_exist_ok=True)
+        self.add_content(site)
         (site / "pagefind.yml").unlink()
         r = make_build(site)
         self.assertEqual(r.returncode, 0, r.stdout[-600:] + r.stderr[-600:])
-        self.assertGreater(len(fragment_urls(site / "public")), 6)
+        self.assertGreater(len(fragment_urls(site / "public")), self.n_articles)
+
+
+class RealSiteWithMoreContent(RealSite):
+    """回归（终审 C-1）：多一篇博客、多一篇合法 daily，整组断言照样成立（含 make build 的 L1）。"""
+    more_content = True
 
 
 class InvalidFixtures(Base):

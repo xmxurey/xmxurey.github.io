@@ -68,7 +68,7 @@ class ReadmeTest(unittest.TestCase):
 
     def test_offline_modules_documented_and_exist(self):
         for name in ("online_requirements", "online_t02_tools", "online_t05_tarball",
-                     "history_t04_migration", "online_action_pins"):
+                     "history_t04_migration", "online_action_pins", "snapshot_acceptance"):
             self.assertIn("tests/%s.py" % name, self.text)
             self.assertTrue((ROOT / "tests" / (name + ".py")).is_file(), name)
 
@@ -89,9 +89,12 @@ class ReadmeTest(unittest.TestCase):
                 self.assertNotIn(env[key], text, (rel, key))
             self.assertNotIn("0.158", text, rel)
 
-    def test_domain_change_mentions_hardcoded_test_assertions(self):
+    def test_domain_change_needs_no_test_edits(self):
+        # Permanent tests read the domain from hugo.toml (final review C-1): changing the
+        # domain must not involve editing tests.
         sec = self.text.split("## 换域名")[1].split("\n## ")[0]
-        self.assertIn("tests/test_t09_site.py", sec)
+        self.assertIn("baseURL", sec)
+        self.assertNotIn("tests/", sec)
 
     def test_documented_make_targets_exist(self):
         makefile = read("Makefile")
