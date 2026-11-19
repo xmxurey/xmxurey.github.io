@@ -85,7 +85,8 @@ class FetchToolsCase(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, True)
         # Minimal repo copy: the script finds tools/ relative to itself.
         self.repo = os.path.join(self.tmp, "repo")
-        for rel in (SCRIPT, "tools/versions.env", "tools/requirements.txt"):
+        for rel in (SCRIPT, "scripts/tools_lib.sh", "tools/versions.env", "tools/requirements.txt",
+                    "Makefile"):
             os.makedirs(os.path.dirname(os.path.join(self.repo, rel)), exist_ok=True)
             shutil.copy(os.path.join(ROOT, rel), os.path.join(self.repo, rel))
         self.tools = os.path.join(self.tmp, "tools dir")  # space on purpose
@@ -220,6 +221,74 @@ class DownloadTimeouts(FetchToolsCase):
             self.assertGreater(int(args[args.index(flag) + 1]), 0, flag)
         # The total limit must leave room for a normal ~20 MB download on a slow link.
         self.assertGreaterEqual(int(args[args.index("--max-time") + 1]), 300)
+
+
+# A sha256sum that is present but fails.
+FAILING_SHA256SUM = "#!/bin/sh\nexit 1\n"
+
+
+class Sha256Unavailable(FetchToolsCase):
+    """A failing sha256sum must stop `make tools`: an empty hash must never be compared
+    with (or written as) a marker."""
+
+    def make_tools(self, **extra):
+        return subprocess.run(["make", "-s", "tools"], cwd=self.repo, env=self.env(**extra),
+                              capture_output=True, text=True, timeout=120)
+
+    def test_fresh_install_fails_closed(self):
+        sha = self.make_tarball()
+        self.set_versions(HUGO_SHA256_LINUX_AMD64=sha)
+        write_exec(os.path.join(self.bin, "sha256sum"), FAILING_SHA256SUM)
+        r = self.make_tools()
+        self.assertNotEqual(r.returncode, 0, r.stderr)
+        self.assertIn("无法计算", r.stderr)
+        self.assertFalse(os.path.exists(self.hugo_dir))
+        self.assertFalse(os.path.exists(os.path.join(self.tools, "py")))
+        self.assert_no_tmp()
+
+    def test_empty_marker_is_not_taken_as_match(self):
+        # The marker a broken sha256sum would have written earlier: just a newline.
+        self.install()
+        marker = os.path.join(self.tools, "py", ".verified-requirements-sha256")
+        with open(marker, "w") as f:
+            f.write("\n")
+        write_exec(os.path.join(self.bin, "sha256sum"), FAILING_SHA256SUM)
+        r = self.make_tools(HUGO_DOWNLOAD_BASE="file:///nonexistent-fetch-tools-src")
+        self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("无法计算", r.stderr)
+        self.assertNotIn("跳过重建", r.stdout)
+
+
+class VersionMatchIsExact(FetchToolsCase):
+    """`v0.170.1` must not accept a tool reporting `v0.170.10` (substring match did)."""
+
+    def test_hugo_reporting_longer_version_is_not_installed(self):
+        sha = self.make_tarball(version=self.v + "0")
+        self.set_versions(HUGO_SHA256_LINUX_AMD64=sha)
+        r = self.run_script()
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertFalse(os.path.exists(self.hugo_dir))
+        self.assert_no_tmp()
+
+    def test_pagefind_reporting_other_version_is_not_marked(self):
+        pv = read_versions(os.path.join(ROOT, "tools/versions.env"))["PAGEFIND_VERSION"]
+        sha = self.make_tarball()
+        self.set_versions(HUGO_SHA256_LINUX_AMD64=sha)
+        marker = os.path.join(self.tools, "py", ".verified-requirements-sha256")
+        for out in ("pagefind %s0" % pv, "pagefind 1%s" % pv, "pagefind %s.1" % pv):
+            with self.subTest(out=out):
+                r = self.run_script(FAKE_PAGEFIND_OUT=out)
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                self.assertFalse(os.path.exists(marker))
+
+    def test_exact_versions_still_accepted(self):
+        pv = read_versions(os.path.join(ROOT, "tools/versions.env"))["PAGEFIND_VERSION"]
+        sha = self.make_tarball()
+        self.set_versions(HUGO_SHA256_LINUX_AMD64=sha)
+        for out in ("pagefind %s" % pv, "pagefind %s (extended)" % pv):
+            with self.subTest(out=out):
+                r = self.run_script(FAKE_PAGEFIND_OUT=out)
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
 
 class SkipWhenVerified(FetchToolsCase):

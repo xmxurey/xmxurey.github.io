@@ -5,6 +5,7 @@
 #   TOOLS_DIR           工具目录，默认 .tools（相对于当前目录）。本脚本只写这个目录。
 #   HUGO_DOWNLOAD_BASE  Hugo 下载源，默认 GitHub releases；只给测试改成 file:// 假源用。
 # 版本与校验和只读 tools/versions.env 和 tools/requirements.txt（相对于本脚本所在仓库）。
+# 平台判断、版本清单解析、sha256 计算与版本匹配在 scripts/tools_lib.sh，与 build.sh 共用。
 #
 # 退出码：0 成功；1 下载或校验失败；2 平台不支持（含 Python 低于 3.11）。
 #
@@ -25,14 +26,13 @@ err() { printf 'fetch_tools: %s\n' "$*" >&2; }
 fail() { err "$*"; exit 1; }
 unsupported() { err "$*"; exit 2; }
 
+. "$ROOT/scripts/tools_lib.sh" || exit 1
+
 # ---- 1. 平台（在写任何东西之前判断） ---------------------------------------
-os=$(uname -s 2>/dev/null)
-machine=$(uname -m 2>/dev/null)
-case "$os/$machine" in
-  Linux/x86_64 | Linux/amd64) PLAT=linux-amd64 SHA_KEY=HUGO_SHA256_LINUX_AMD64 ;;
-  Linux/aarch64 | Linux/arm64) PLAT=linux-arm64 SHA_KEY=HUGO_SHA256_LINUX_ARM64 ;;
-  *) unsupported "不支持的平台：$os $machine（本地工具只支持 Linux x86_64 和 arm64）" ;;
-esac
+tools_platform ||
+  unsupported "不支持的平台：$(uname -s 2>/dev/null) $(uname -m 2>/dev/null)（本地工具只支持 Linux x86_64 和 arm64）"
+PLAT=$TOOLS_PLAT
+SHA_KEY=$TOOLS_SHA_KEY
 
 command -v python3 >/dev/null 2>&1 || unsupported "找不到 python3（需要 Python 3.11 及以上），平台不支持"
 python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' ||
@@ -51,33 +51,16 @@ trap 'exit 1' HUP INT TERM
 # ---- 读版本清单（按文本解析，不 source，不执行其中内容） --------------------
 [ -r "$VERSIONS_FILE" ] || fail "读不到 $VERSIONS_FILE"
 [ -r "$REQUIREMENTS_FILE" ] || fail "读不到 $REQUIREMENTS_FILE"
-env_value() { sed -n "s/^$1=//p" "$VERSIONS_FILE" | tail -n 1; }
-
-HUGO_VERSION=$(env_value HUGO_VERSION)
-HUGO_SHA=$(env_value "$SHA_KEY")
-PAGEFIND_VERSION=$(env_value PAGEFIND_VERSION)
-case "$HUGO_VERSION" in '' | *[!0-9.]*) fail "versions.env 里的 HUGO_VERSION 无效：'$HUGO_VERSION'" ;; esac
-case "$PAGEFIND_VERSION" in '' | *[!0-9.]*) fail "versions.env 里的 PAGEFIND_VERSION 无效：'$PAGEFIND_VERSION'" ;; esac
-case "$HUGO_SHA" in *[!0-9a-f]*) fail "versions.env 里的 $SHA_KEY 不是小写十六进制" ;; esac
-[ "${#HUGO_SHA}" -eq 64 ] || fail "versions.env 里的 $SHA_KEY 不是 64 位 sha256"
-
-sha256_of() { sha256sum < "$1" | cut -d ' ' -f 1; }
+read_versions "$VERSIONS_FILE" "$SHA_KEY"
 
 # ---- 2. Hugo ------------------------------------------------------------------
 HUGO_DIR=$TOOLS_DIR/hugo/$HUGO_VERSION
 HUGO_MARKER=$HUGO_DIR/.verified-sha256
 
-# $1 是 hugo 可执行文件路径；输出里有 v$HUGO_VERSION 才算版本相符。
-hugo_reports_version() {
-  out=$("$1" version 2>/dev/null) || return 1
-  case "$out" in *"v$HUGO_VERSION"*) return 0 ;; esac
-  return 1
-}
-
 hugo_verified() {
   [ -f "$HUGO_MARKER" ] || return 1
   [ "$(cat -- "$HUGO_MARKER")" = "$HUGO_SHA" ] || return 1
-  hugo_reports_version "$HUGO_DIR/hugo"
+  hugo_reports_version "$HUGO_DIR/hugo" "$HUGO_VERSION"
 }
 
 fetch_hugo() {
@@ -99,7 +82,7 @@ fetch_hugo() {
   tar -xzf "$STAGE/$name" -C "$STAGE/dist" hugo || fail "解压失败：$name 里没有 hugo"
   [ -f "$STAGE/dist/hugo" ] || fail "解压后找不到 hugo"
   chmod 755 "$STAGE/dist/hugo" || fail "无法设置 hugo 的执行权限"
-  hugo_reports_version "$STAGE/dist/hugo" || fail "解压出的 hugo 报告的版本不是 v$HUGO_VERSION"
+  hugo_reports_version "$STAGE/dist/hugo" "$HUGO_VERSION" || fail "解压出的 hugo 报告的版本不是 v$HUGO_VERSION"
   printf '%s\n' "$HUGO_SHA" > "$STAGE/dist/.verified-sha256" || fail "无法写入校验标记"
 
   mkdir -p -- "$TOOLS_DIR/hugo" || fail "无法创建 $TOOLS_DIR/hugo"
@@ -124,11 +107,7 @@ PY=$PY_DIR/bin/python
 PY_MARKER=$PY_DIR/.verified-requirements-sha256
 REQ_SHA=$(sha256_of "$REQUIREMENTS_FILE") || fail "无法计算 requirements.txt 的 sha256"
 
-pagefind_version_ok() {
-  out=$("$PY" -m pagefind --version 2>&1) || return 1
-  case "$out" in *"$PAGEFIND_VERSION"*) return 0 ;; esac
-  return 1
-}
+pagefind_version_ok() { pagefind_reports_version "$PY" "$PAGEFIND_VERSION"; }
 
 py_verified() {
   [ -f "$PY_MARKER" ] || return 1

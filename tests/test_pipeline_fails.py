@@ -30,10 +30,13 @@ EXTERNAL_RESOURCE_RES = [
 ]
 
 
-def make_build(site, tools_dir=None):
+def make_build(site, tools_dir=None, path_prefix=None):
     tools = tools_dir or support.tools_dir()
+    env = support.make_env()
+    if path_prefix:
+        env["PATH"] = str(path_prefix) + os.pathsep + env["PATH"]
     return subprocess.run(["make", "-s", "-C", str(site), "build", "TOOLS_DIR=%s" % tools],
-                          capture_output=True, text=True, env=support.make_env())
+                          capture_output=True, text=True, env=env)
 
 
 def snapshot(directory):
@@ -283,6 +286,32 @@ class ToolMarkers(PipelineCase):
 
     def test_missing_tools_dir(self):
         self.check_rejected(self.tmp / "no-such-tools")
+
+    def test_stale_public_next_removed_when_markers_wrong(self):
+        # A build killed earlier leaves public.next/; a tool-marker failure must still clear it.
+        self.write("public.next/stale.txt", "x\n")
+        tools, hugo_marker, _ = self.fake_tools()
+        hugo_marker.write_text("0" * 64 + "\n")
+        self.check_rejected(tools)
+
+    def test_hugo_reporting_longer_version_rejected(self):
+        tools, _, _ = self.fake_tools()
+        hugo = tools / "hugo" / support.hugo_bin().parent.name / "hugo"
+        hugo.unlink()
+        hugo.write_text("#!/bin/sh\necho 'hugo v%s0-fake+extended linux/amd64'\n"
+                        % support.hugo_bin().parent.name)
+        hugo.chmod(0o755)
+        self.check_rejected(tools)
+
+    def test_failing_sha256sum_is_reported(self):
+        fake_bin = self.tmp / "bin"
+        fake_bin.mkdir()
+        (fake_bin / "sha256sum").write_text("#!/bin/sh\nexit 1\n")
+        (fake_bin / "sha256sum").chmod(0o755)
+        proc = make_build(self.site, path_prefix=fake_bin)
+        self.assertFailed(proc)
+        self.assertIn("无法计算", proc.stderr)
+        self.assertNoArtifacts()
 
 
 if __name__ == "__main__":

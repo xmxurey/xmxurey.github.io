@@ -16,6 +16,8 @@
 #   - 任何一步失败（含被信号中断）都删掉 public.next/；上一次成功的 public/ 原样保留，
 #     它当时已经通过了全部检查。Hugo 在 L2 报错前就会写出部分产物，所以这一条不能省。
 #   - 检查器的违规清单（只有路径、行号、规则 ID）一律送到 stderr。
+#   - 工具标记的判断（平台、版本清单、sha256、版本匹配）用 scripts/tools_lib.sh，
+#     与 fetch_tools.sh 的跳过条件是同一份代码。
 set -u
 
 case "${TOOLS_DIR:-.tools}" in
@@ -34,22 +36,28 @@ say() { printf 'build: %s\n' "$*"; }
 fail() { printf 'build: %s\n' "$*" >&2; exit 1; }
 need_tools() { fail "$*；请先运行 make tools（TOOLS_DIR=$TOOLS_DIR）"; }
 
+. scripts/tools_lib.sh || exit 1
+
+# 从这里起，任何退出都清掉 public.next/（成功时它已经改名为 public/）。装在第 ① 步
+# 之前：上一次被 SIGKILL 的构建留下的 public.next/，在标记检查失败时也要清掉。
+cleanup() {
+  rc=$?
+  rm -rf -- "$NEXT"
+  [ "$rc" -eq 0 ] || exit "$rc"
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+
 # ---- ① 工具标记 -------------------------------------------------------------
-case "$(uname -s 2>/dev/null)/$(uname -m 2>/dev/null)" in
-  Linux/x86_64 | Linux/amd64) SHA_KEY=HUGO_SHA256_LINUX_AMD64 ;;
-  Linux/aarch64 | Linux/arm64) SHA_KEY=HUGO_SHA256_LINUX_ARM64 ;;
-  *) printf 'build: 不支持的平台（本地工具只支持 Linux x86_64 和 arm64）\n' >&2; exit 2 ;;
-esac
+if ! tools_platform; then
+  printf 'build: 不支持的平台（本地工具只支持 Linux x86_64 和 arm64）\n' >&2
+  exit 2
+fi
+SHA_KEY=$TOOLS_SHA_KEY
 
 [ -r "$VERSIONS_FILE" ] || fail "读不到 $VERSIONS_FILE"
 [ -r "$REQUIREMENTS_FILE" ] || fail "读不到 $REQUIREMENTS_FILE"
-# 按文本解析，不 source。
-env_value() { sed -n "s/^$1=//p" "$VERSIONS_FILE" | tail -n 1; }
-HUGO_VERSION=$(env_value HUGO_VERSION)
-HUGO_SHA=$(env_value "$SHA_KEY")
-PAGEFIND_VERSION=$(env_value PAGEFIND_VERSION)
-[ -n "$HUGO_VERSION" ] && [ -n "$HUGO_SHA" ] && [ -n "$PAGEFIND_VERSION" ] ||
-  fail "$VERSIONS_FILE 缺少 HUGO_VERSION、$SHA_KEY 或 PAGEFIND_VERSION"
+read_versions "$VERSIONS_FILE" "$SHA_KEY"
 
 HUGO_DIR=$TOOLS_DIR/hugo/$HUGO_VERSION
 HUGO=$HUGO_DIR/hugo
@@ -60,28 +68,14 @@ PY=$TOOLS_DIR/py/bin/python
   [ "$(cat -- "$HUGO_DIR/.verified-sha256")" = "$HUGO_SHA" ] ||
   need_tools "Hugo $HUGO_VERSION 的校验标记缺失或与 $VERSIONS_FILE 不一致"
 [ -x "$HUGO" ] || need_tools "找不到 $HUGO"
-case "$("$HUGO" version 2>/dev/null)" in
-  *"v$HUGO_VERSION"*) ;;
-  *) need_tools "$HUGO 报告的版本不是 v$HUGO_VERSION" ;;
-esac
+hugo_reports_version "$HUGO" "$HUGO_VERSION" || need_tools "$HUGO 报告的版本不是 v$HUGO_VERSION"
 
-REQ_SHA=$(sha256sum < "$REQUIREMENTS_FILE" | cut -d ' ' -f 1) || fail "无法计算 $REQUIREMENTS_FILE 的 sha256"
+REQ_SHA=$(sha256_of "$REQUIREMENTS_FILE") || fail "无法计算 $REQUIREMENTS_FILE 的 sha256"
 [ -f "$TOOLS_DIR/py/.verified-requirements-sha256" ] &&
   [ "$(cat -- "$TOOLS_DIR/py/.verified-requirements-sha256")" = "$REQ_SHA" ] ||
   need_tools "Python 工具环境的标记缺失或与 $REQUIREMENTS_FILE 不一致"
-case "$("$PY" -m pagefind --version 2>&1)" in
-  *"$PAGEFIND_VERSION"*) ;;
-  *) need_tools "$PY -m pagefind 不可用或版本不是 $PAGEFIND_VERSION" ;;
-esac
-
-# 从这里起，任何退出都清掉 public.next/（成功时它已经改名为 public/）。
-cleanup() {
-  rc=$?
-  rm -rf -- "$NEXT"
-  [ "$rc" -eq 0 ] || exit "$rc"
-}
-trap cleanup EXIT
-trap 'exit 1' HUP INT TERM
+pagefind_reports_version "$PY" "$PAGEFIND_VERSION" ||
+  need_tools "$PY -m pagefind 不可用或版本不是 $PAGEFIND_VERSION"
 
 # ---- ② L1 -------------------------------------------------------------------
 say "L1 源文件检查"
