@@ -1,10 +1,12 @@
-# 只索引文章页：博客文章（posts）和每日精选单页（daily）。
+# 只索引文章页：博客文章（posts）和每日精选单页（daily 的每个 stream）。
 # 首页、列表页、标签页、归档页、搜索页一律不进索引。
+# daily 逐个列出 stream（与 data/publish_rules.toml 的 daily.streams 一致，有测试核对），
+# 不写 daily/*/*：那会匹配 daily/page/N/ 这类分页列表页。
 # Pagefind 默认已跳过 nav、header、footer；这里再把索引根限定为 PaperMod
 # 单页模板的 <article class="post-single">，并排除其中的面包屑、阅读时间和
 # 作者等元信息、页脚标签与上下篇导航。
 force_language: zh-cn
-glob: "{posts/*,daily/*/*}/index.html"
+glob: "{posts/*,daily/digest/*,daily/points/*}/index.html"
 root_selector: "article.post-single"
 exclude_selectors:
   - ".breadcrumbs"

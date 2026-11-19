@@ -219,6 +219,58 @@ class DailyFeedLimit(unittest.TestCase):
         self.assertEqual(len(re.findall(r"<item>", xml)), 30)
 
 
+class PagefindSkipsListPages(unittest.TestCase):
+    """终审 F-11：pagefind.yml 的 glob 只收文章页，分页列表页（.../page/N/）不进索引。"""
+
+    @classmethod
+    def setUpClass(cls):
+        def add(site):
+            start = date(2026, 6, 1)
+            for kind in ("digest", "points"):
+                d = site / "content" / "daily" / kind
+                for i in range(25):  # 超过每页 10 篇，各 stream 都会分页
+                    day = start + timedelta(days=i)
+                    (d / ("%s.md" % day)).write_text(
+                        _daily_article(day, "虚构 %s %s" % (kind, day)), encoding="utf-8")
+            # 路径形如分页页、却带文章根元素的页面：只有 glob 能把它挡在索引外。
+            trap = site / "static" / "daily" / "page" / "9" / "index.html"
+            trap.parent.mkdir(parents=True)
+            trap.write_text('<!doctype html><html lang="zh-cn"><body><article class="post-single">'
+                            "<h1>虚构分页</h1><p>虚构的分页页正文</p></article></body></html>\n",
+                            encoding="utf-8")
+            cls.site = site
+        cls.proc, cls.out = _built(cls, add)
+        assert cls.proc.returncode == 0, cls.proc.stderr[-2000:]
+        cls.pf = subprocess.run(support.pagefind_cmd() + ["--site", str(cls.out)],
+                                capture_output=True, text=True, cwd=cls.site)
+
+    def test_list_pages_exist(self):
+        # 前提：确实有分页页，否则下面的断言分辨不出来。
+        for rel in ("daily/page/1/index.html", "daily/digest/page/2/index.html",
+                    "daily/points/page/3/index.html", "daily/page/9/index.html"):
+            self.assertTrue((self.out / rel).is_file(), rel)
+
+    def test_index_has_exactly_the_articles(self):
+        self.assertEqual(self.pf.returncode, 0, self.pf.stderr[-2000:])
+        entry = json.loads(_read(self.out, "pagefind/pagefind-entry.json"))
+        self.assertEqual(entry["languages"]["zh-cn"]["page_count"], self.n_posts + self.n_daily)
+        urls = []
+        for f in (self.out / "pagefind" / "fragment").glob("*.pf_fragment"):
+            raw = gzip.decompress(f.read_bytes())
+            urls.append(json.loads(raw[raw.index(b"{"):])["url"])
+        self.assertEqual(len(urls), self.n_posts + self.n_daily)
+        self.assertEqual([u for u in urls if "/page/" in u], [])
+
+    def test_glob_streams_match_rules(self):
+        # glob 里逐个列出 daily 的 stream；规则文件加了 stream 而这里没加，新 stream 就搜不到。
+        import tomllib
+        glob = re.search(r'^glob:\s*"([^"]+)"', (support.ROOT / "pagefind.yml").read_text(
+            encoding="utf-8"), re.M).group(1)
+        streams = tomllib.loads((support.ROOT / "data" / "publish_rules.toml").read_text(
+            encoding="utf-8"))["daily"]["streams"]
+        self.assertEqual(sorted(re.findall(r"daily/([a-z0-9_-]+)/\*", glob)), sorted(streams))
+
+
 class OtherBaseURL(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
