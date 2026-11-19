@@ -191,6 +191,11 @@ class L3Fails(PipelineCase):
         self.write("static/x.txt", "虚构的%s\n" % PRIVATE)
         self.check_l3_catches()
 
+    def test_static_text_file_with_other_suffix(self):
+        # L3 decides text vs binary by content, not by a suffix list.
+        self.write("static/js/x.js", "// 虚构的%s\n" % PRIVATE)
+        self.check_l3_catches()
+
     def test_hugo_output_must_not_contain_pagefind_dir(self):
         # L3 跳过顶层 pagefind/（那是 Pagefind 的索引），而 Pagefind 不清空已有的 pagefind/。
         # 所以 Hugo 产物里出现 pagefind/（比如来自 static/pagefind/）就会绕过 L3，必须拒绝。

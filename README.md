@@ -63,7 +63,7 @@ node tests/search_smoke.mjs <站点 URL> <查询 JSON 文件> <输出 JSON 文�
 
 - L1：`scripts/check_site.py source`，检查 `content/`（`make check`，`make build` 的第一步）；
 - L2：Hugo 模板闸门（`layouts/_partials/privacy_gate.html`），构建时读规则文件用 `hugo.Data.publish_rules`（`.Site.Data` 已弃用）；
-- L3：`scripts/check_site.py output --dir public.next`，扫描构建产物。
+- L3：`scripts/check_site.py output --dir public.next`，扫描构建产物里除二进制文件以外的每一个文件，不看扩展名（`static/` 下的 `.md`、`.js`、`.svg`、无扩展名文件都会扫）。判据：文件前 8 KB 里有 NUL 字节就算二进制并跳过（图片、字体、压缩包都有），其余一律按 UTF-8 解码（解不了的字节替换掉）后套 `all` 范围的规则。只跳过产物顶层的 `pagefind/`：L3 在 Pagefind 之前运行，而 Hugo 产物里已经有 `pagefind/` 时 `make build` 直接失败，所以这个目录在 L3 运行时还不存在。
 
 检查器只输出 `相对路径:行号: 规则ID`，不打印命中的原文和字段值。规则 ID 的含义见 [`docs/daily-contract.md`](docs/daily-contract.md)。
 

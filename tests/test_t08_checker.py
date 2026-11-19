@@ -800,12 +800,14 @@ class OutputScanTests(unittest.TestCase):
         paths = {a for a, _, _ in parse(p.stdout)}
         self.assertEqual(paths, {"notpagefind/x.json"})
 
-    def test_other_extensions_not_scanned(self):
+    def test_text_vs_binary_decided_by_content_not_extension(self):
+        # 终审 F-2：非二进制即扫（前 8 KB 含 NUL 才算二进制），与扩展名无关。
         write(self.pub, "a.css", "与我相关\n")
         write(self.pub, "a.js", "今日必读\n")
         write(self.pub, "a.bin", b"\x00\x01" + "与我相关".encode("utf-8"))
         p = self.out()
-        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+        self.assertEqual({a for a, _, _ in parse(p.stdout)}, {"a.css", "a.js"})
 
     def test_no_original_text_leaked(self):
         line = "这是一行包含抓取异常并带虚构尾巴QQQ的文字"

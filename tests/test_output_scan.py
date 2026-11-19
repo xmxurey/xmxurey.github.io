@@ -44,6 +44,27 @@ class OutputScanTest(unittest.TestCase):
                     self.assertEqual(r.returncode, 1)
                     self.assertEqual(parse_report(self, r.stdout), [(rel, 2, "TEXT:" + rid)])
 
+    def test_text_files_of_any_suffix_are_scanned(self):
+        # static/ is copied into the output as-is: every text file there is published.
+        for rel in ("notes.md", "x.js", "logo.svg", "a.css", "a.htm", "site.webmanifest",
+                    "data.csv", "LICENSE", "deep/dir/file.yaml"):
+            with self.subTest(rel=rel):
+                r = self.scan({rel: "第一行\n虚构的与我相关\n"})
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                self.assertEqual(parse_report(self, r.stdout), [(rel, 2, "TEXT:self-relevant")])
+
+    def test_binary_files_are_skipped(self):
+        # Criterion: a NUL byte in the first 8 KB means binary.  A real PNG header has one
+        # (the IHDR chunk length), so the same phrase inside a PNG is not reported.
+        png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + "与我相关".encode() + b"\n"
+        r = self.scan({"img/a.png": png, "a.bin": b"\x00" + "与我相关".encode()})
+        self.assertEqual((r.returncode, r.stdout), (0, "共 0 条违规\n"))
+
+    def test_nul_after_first_8_kb_is_still_text(self):
+        data = ("与我相关\n" + "x" * 9000 + "\n").encode() + b"\x00"
+        r = self.scan({"late-nul.dat": data})
+        self.assertEqual(parse_report(self, r.stdout), [("late-nul.dat", 1, "TEXT:self-relevant")])
+
     def test_same_content_only_under_pagefind_passes(self):
         files = {"pagefind/" + "index" + s: "与我相关 今日必读\n" for s in SUFFIXES}
         files["pagefind/fragment/x.json"] = '{"content": "与我相关"}\n'

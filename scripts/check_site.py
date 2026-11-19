@@ -32,7 +32,10 @@ except ImportError:  # Python < 3.11; main() reports it and exits 2
 MIN_PYTHON = (3, 11)
 DEFAULT_ROOT = Path(__file__).resolve().parent.parent
 RULES_REL = Path("data") / "publish_rules.toml"
-OUTPUT_SUFFIXES = {".html", ".xml", ".txt", ".json"}
+# L3 scans every output file that is not binary, whatever its suffix: static/ is copied
+# as-is, so a .md, .js, .svg or extension-less file there is published too.  Binary means
+# a NUL byte within the first BINARY_SNIFF_BYTES (images, fonts and archives have one).
+BINARY_SNIFF_BYTES = 8192
 # Keys that change how or where a page is published must never arrive by cascade.
 PUBLISH_CONTROL_KEYS = {"build", "_build", "outputs", "layout", "type", "url", "slug",
                         "aliases", "headless", "cascade"}
@@ -407,15 +410,22 @@ def check_source(root: Path, rules: dict, files: list[Path] | None) -> list[Viol
 
 
 def check_output(public: Path, rules: dict) -> list[Violation]:
-    """Scan built text files for `all` rules; the top-level pagefind/ index is skipped."""
+    """Scan every non-binary built file for `all` rules; the top-level pagefind/ is skipped.
+
+    Skipping pagefind/ is safe only together with scripts/build.sh: L3 runs before
+    Pagefind, and build.sh fails when Hugo's output already contains pagefind/ (e.g. from
+    static/pagefind/), so in `make build` that directory does not exist yet when L3 runs.
+    """
     public = Path(public)
     if not public.is_dir():
         raise UsageError("--dir 不是目录")
     out = []
     for path in _walk(public, {"pagefind"}):
-        if path.suffix.lower() in OUTPUT_SUFFIXES:
-            rel = path.relative_to(public).as_posix()
-            out += check_text(rel, _read_lossy(path), rules, {"all"})
+        data = path.read_bytes()
+        if b"\x00" in data[:BINARY_SNIFF_BYTES]:
+            continue
+        rel = path.relative_to(public).as_posix()
+        out += check_text(rel, data.decode("utf-8", errors="replace"), rules, {"all"})
     return sorted(set(out))
 
 
