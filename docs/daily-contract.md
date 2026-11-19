@@ -9,7 +9,7 @@
 
 - 路径 `content/daily/<stream>/YYYY-MM-DD.md`，`<stream>` 取 `digest` 或 `points`。每个 stream 每天一个文件；重新导出就整文件覆盖，写法是「临时文件 → rename」。
 - UTF-8，不带 BOM，换行用 LF。不附带图片或其他文件。
-- 不写 `_index.md`，也不写 `content/daily/` 以外的任何路径。
+- 不写 `_index.md`，也不写 `content/daily/` 以外的任何路径。`content/daily/_index.md` 和 `content/daily/<stream>/_index.md` 归站点所有；`content/daily/` 下其他任何文件（包括别处的 `_index.md`，如 `content/daily/digest/2026-11-18/_index.md`）都按每日精选文章检查，并报 `PATH_PATTERN`。
 
 ## 2. front matter
 
@@ -76,7 +76,7 @@
 | `FM_MISSING:<key>` | 缺必填键 |
 | `FM_TYPE:<key>` | 键的值类型不对 |
 | `CONTRACT_VERSION` | `contract` 不在 `accepted_contracts` 里 |
-| `PATH_PATTERN` | 路径不是 `content/daily/<stream>/YYYY-MM-DD.md` |
+| `PATH_PATTERN` | 路径不是 `content/daily/<stream>/YYYY-MM-DD.md`（站点自有的 `_index.md` 除外） |
 | `DATE_MISMATCH` | `date` 与文件名中的日期不同 |
 | `BODY_EMPTY` | 正文没有任何 `###` 条目 |
 | `ITEM_NO_LINK` | `###` 标题不是 `### [文字](http(s)://…)` |

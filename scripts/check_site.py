@@ -363,8 +363,19 @@ def check_daily(path: Path, rel: str, rules: dict) -> list[Violation]:
 
 # ---------------------------------------------------------------- source and output
 
-def _is_daily_article(rel: str) -> bool:
-    return rel.startswith("content/daily/") and rel.rsplit("/", 1)[-1] != "_index.md"
+def _site_daily_indexes(rules: dict) -> set[str]:
+    """The section files the site owns: content/daily/_index.md and one per stream."""
+    return {"content/daily/_index.md"} | {
+        "content/daily/%s/_index.md" % s for s in rules["daily"]["streams"]}
+
+
+def _is_daily_article(rel: str, rules: dict) -> bool:
+    """Everything under content/daily/ except the site's own section files.
+
+    Any other _index.md there (a branch bundle, an unknown stream) is still published
+    under /daily/, so it gets the daily rules and the contract, and fails PATH_PATTERN.
+    """
+    return rel.startswith("content/daily/") and rel not in _site_daily_indexes(rules)
 
 
 def _reraise(exc: OSError):
@@ -401,7 +412,7 @@ def check_source(root: Path, rules: dict, files: list[Path] | None) -> list[Viol
             rel = path.relative_to(root).as_posix()
         except ValueError:
             raise UsageError("文件不在 --root 之下：%s" % arg) from None
-        if _is_daily_article(rel):
+        if _is_daily_article(rel, rules):
             out += check_text(rel, _read_lossy(path), rules, {"all", "daily"})
             out += check_daily(path, rel, rules)
         else:

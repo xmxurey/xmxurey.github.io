@@ -23,7 +23,20 @@
   {{- /* 第 1 条：读不到规则（或缺必需的表）按失败处理。 */ -}}
   {{- errorf "publish-gate: rules missing" -}}
 {{- else -}}
+  {{- /* daily 文章：daily 下的常规页面，以及站点自有的三个 _index.md
+       （content/daily/_index.md 和每个 stream 的 _index.md）以外的任何带文件的列表页。
+       后者（分支 bundle、未知 stream）同样发布在 /daily/ 下，按 daily 检查并报 PATH_PATTERN。 */ -}}
   {{- $isDaily := and (eq .Section "daily") .IsPage -}}
+  {{- if and (eq .Section "daily") (not .IsPage) .File -}}
+    {{- $siteOwned := slice "content/daily/_index.md" -}}
+    {{- range $rules.daily.streams -}}
+      {{- $siteOwned = $siteOwned | append (printf "content/daily/%s/_index.md" .) -}}
+    {{- end -}}
+    {{- if not (in $siteOwned $path) -}}
+      {{- $isDaily = true -}}
+      {{- errorf "publish-gate: rule PATH_PATTERN in %s" $path -}}
+    {{- end -}}
+  {{- end -}}
 
   {{- /* 第 2 条：禁用键。Hugo 已把参数键转成小写，所以大小写变体同样命中；值为 false 也算。 */ -}}
   {{- $forbidden := slice -}}

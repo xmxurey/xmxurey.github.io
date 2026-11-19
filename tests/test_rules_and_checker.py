@@ -513,6 +513,24 @@ class SourceCheckTest(unittest.TestCase):
         self.assertEqual(self.check({index: "---\ntitle: x\n---\n\n与我相关\n"}),
                          [self.cs.Violation(index, 5, "TEXT:self-relevant")])
 
+    def test_only_the_site_owned_daily_indexes_are_exempt(self):
+        # Exactly content/daily/_index.md and content/daily/<stream>/_index.md belong to the
+        # site.  Any other _index.md under content/daily/ (a branch bundle, an unknown stream)
+        # is published under /daily/ and must not dodge the daily rules: PATH_PATTERN plus
+        # the daily-scope text rules, like any misplaced daily file.
+        ok = '---\ntitle: "每日精选"\n---\n〔示例〕可略过\n'
+        site_owned = ["content/daily/_index.md"] + [
+            "content/daily/%s/_index.md" % s for s in self.rules["daily"]["streams"]]
+        self.assertEqual(self.check({rel: ok for rel in site_owned}), [])
+        for rel in ("content/daily/digest/2026-11-18/_index.md",
+                    "content/daily/other/_index.md",
+                    "content/daily/digest/sub/_index.md"):
+            with self.subTest(rel=rel):
+                got = self.rules_of({rel: ok})
+                self.assertIn("PATH_PATTERN", got)
+                self.assertIn("TEXT:bracket-open", got)
+                self.assertIn("TEXT:skip-hint", got)
+
     def test_other_content_gets_all_scope_rules(self):
         post = "content/posts/x.md"
         self.assertEqual(self.check({post: "〔示例〕可略过 ![](a.png)\n"}), [])

@@ -201,6 +201,20 @@ class ScopeAndFailure(GateCase):
         proc = self.run_hugo({"content/daily/_index.md": bad})
         self.assertFails(proc, "publish-gate: rule self-relevant in content/daily/_index.md")
 
+    def test_only_site_owned_daily_indexes_are_exempt(self):
+        """F-9：content/daily/ 下只有站点自有的三个 _index.md 只套 all；其他 _index.md
+        （分支 bundle、未知 stream）按 daily 处理并报 PATH_PATTERN。
+        变异：把 $isDaily 改回 and (eq .Section "daily") .IsPage → 第二段变绿。"""
+        ok = '{\n  "title": "每日精选"\n}\n\n虚构〔说明〕文字。\n'
+        self.assertPasses(self.run_hugo({"content/daily/_index.md": ok,
+                                         "content/daily/digest/_index.md": ok,
+                                         "content/daily/points/_index.md": ok}))
+        for rel in ("content/daily/digest/2026-11-18/_index.md", "content/daily/other/_index.md"):
+            with self.subTest(rel=rel):
+                proc = self.run_hugo({rel: ok})
+                self.assertFails(proc, "publish-gate: rule PATH_PATTERN in %s" % rel,
+                                 "publish-gate: rule bracket-open in %s" % rel)
+
     def test_rules_missing(self):
         """V6(i) 删掉规则文件：出错按失败处理。"""
         proc = self.run_hugo(mutate=lambda s: (s / "data" / "publish_rules.toml").unlink())
