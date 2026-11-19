@@ -1,6 +1,8 @@
+import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from tests import support
 
@@ -30,6 +32,24 @@ class BuildRefusesRepoRoot(unittest.TestCase):
             for site in (support.ROOT, support.ROOT / "tests" / ".."):
                 with self.assertRaises(AssertionError):
                     support.build(site, Path(t, "out"))
+
+
+class PagefindProbeFailure(unittest.TestCase):
+    def test_message_names_interpreter_and_last_stderr_line(self):
+        with tempfile.TemporaryDirectory() as t:
+            py = Path(t, "py", "bin", "python")
+            py.parent.mkdir(parents=True)
+            py.write_text("#!/bin/sh\necho 'first line' >&2\n"
+                          "echo 'No module named pagefind' >&2\nexit 1\n")
+            os.chmod(py, 0o755)
+            with mock.patch.dict(os.environ, {"TOOLS_DIR": t}):
+                with self.assertRaises(AssertionError) as cm:
+                    support.pagefind_cmd()
+        msg = str(cm.exception)
+        self.assertIn(str(py), msg)
+        self.assertIn("No module named pagefind", msg)
+        self.assertNotIn("first line", msg)
+        self.assertIn("make tools", msg)
 
 
 if __name__ == "__main__":

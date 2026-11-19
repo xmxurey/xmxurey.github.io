@@ -37,7 +37,9 @@ def pagefind_cmd() -> list:
     probe = subprocess.run([str(py), "-m", "pagefind", "--version"],
                            capture_output=True, text=True)
     if probe.returncode != 0:
-        raise AssertionError("pagefind 无法运行，请先运行 make tools")
+        last = (probe.stderr.strip().splitlines() or ["（stderr 为空）"])[-1]
+        raise AssertionError("pagefind 无法运行（%s -m pagefind --version 退出码 %d：%s），"
+                             "请先运行 make tools" % (py, probe.returncode, last))
     return [str(py), "-m", "pagefind"]
 
 

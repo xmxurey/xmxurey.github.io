@@ -309,16 +309,22 @@ class MainErrorTest(unittest.TestCase):
     def test_missing_file_argument_exits_2(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = mini_root(tmp)
-            rc, out, _ = self.call_main(["source", "--root", str(root),
-                                         str(root / "content" / "nope.md")])
+            write(root, "content/ok.md", "x\n")
+            bad = str(root / "content" / "nope.md")
+            rc, out, err = self.call_main(["source", "--root", str(root),
+                                           str(root / "content" / "ok.md"), bad])
         self.assertEqual((rc, out), (2, ""))
+        # With several files the caller must learn which argument is wrong.
+        self.assertIn(bad, err)
+        self.assertNotIn("ok.md", err)
 
     def test_file_outside_root_exits_2(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = mini_root(tmp)
             other = write(tmp, "elsewhere/x.md", "x\n")
-            rc, out, _ = self.call_main(["source", "--root", str(root), str(other)])
+            rc, out, err = self.call_main(["source", "--root", str(root), str(other)])
         self.assertEqual((rc, out), (2, ""))
+        self.assertIn(str(other), err)
 
     def test_missing_content_directory_exits_2(self):
         with tempfile.TemporaryDirectory() as tmp:

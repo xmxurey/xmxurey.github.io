@@ -47,7 +47,8 @@ def ls_remote(repo, tag):
          "refs/tags/%s" % tag, "refs/tags/%s^{}" % tag],
         capture_output=True, text=True, timeout=120, env=env)
     if r.returncode != 0:
-        raise RuntimeError("git ls-remote 失败（退出码 %d）" % r.returncode)
+        last = (r.stderr.strip().splitlines() or ["（stderr 为空）"])[-1]
+        raise RuntimeError("git ls-remote 失败（退出码 %d）：%s" % (r.returncode, last))
     return r.stdout
 
 

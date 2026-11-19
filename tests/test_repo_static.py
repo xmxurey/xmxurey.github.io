@@ -2,12 +2,14 @@
 the Pages workflow keeps its safety structure, tool versions agree, and the
 documented single-module test invocation works."""
 import hashlib
+import os
 import re
 import shutil
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import yaml
 
@@ -337,6 +339,23 @@ class ActionPinCheckerOfflineTest(unittest.TestCase):
         self.assertEqual(self.pins.expected_sha(out.splitlines()[0], "v1.2.3"),
                          "1111111111111111111111111111111111111111")
         self.assertIsNone(self.pins.expected_sha("", "v1.2.3"))
+
+    def test_ls_remote_failure_reports_git_stderr(self):
+        bin_dir = self.tmp / "bin"
+        bin_dir.mkdir()
+        fake_git = bin_dir / "git"
+        fake_git.write_text("#!/bin/sh\necho 'remote: noise' >&2\n"
+                            "echo \"fatal: repository 'https://github.com/x/y/' not found\" >&2\n"
+                            "exit 128\n")
+        fake_git.chmod(0o755)
+        path = str(bin_dir) + os.pathsep + os.environ.get("PATH", "")
+        with mock.patch.dict(os.environ, {"PATH": path}):
+            with self.assertRaises(RuntimeError) as cm:
+                self.pins.ls_remote("x/y", "v1.0.0")
+        msg = str(cm.exception)
+        self.assertIn("128", msg)
+        self.assertIn("fatal: repository 'https://github.com/x/y/' not found", msg)
+        self.assertNotIn("remote: noise", msg)
 
     def test_default_targets_only_repo_root_workflows(self):
         self.assertEqual(self.pins.default_workflows(), [WORKFLOW])

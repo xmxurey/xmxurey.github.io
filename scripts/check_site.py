@@ -390,14 +390,14 @@ def check_source(root: Path, rules: dict, files: list[Path] | None) -> list[Viol
             raise UsageError("--root 下没有 content/ 目录")
         files = _walk(root / "content")
     out = []
-    for path in files:
-        path = Path(path).resolve()
+    for arg in files:  # errors name the argument: paths are not private, values are
+        path = Path(arg).resolve()
         if not path.is_file():
-            raise UsageError("不是文件")
+            raise UsageError("不是文件：%s" % arg)
         try:
             rel = path.relative_to(root).as_posix()
         except ValueError:
-            raise UsageError("文件不在 --root 之下") from None
+            raise UsageError("文件不在 --root 之下：%s" % arg) from None
         if _is_daily_article(rel):
             out += check_text(rel, _read_lossy(path), rules, {"all", "daily"})
             out += check_daily(path, rel, rules)
