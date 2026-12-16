@@ -12,6 +12,9 @@ OVERRIDES = {
     "_partials/post_meta.html": [
         '{{- with partial "section_label.html" . }}{{ $meta = $meta | append (printf "%s" .) }}{{ end }}',
     ],
+    "single.html": [
+        '  {{- partial "sources_box.html" . }}',
+    ],
 }
 
 # 与主题同名、但整体改写的文件：不跟踪主题原文件

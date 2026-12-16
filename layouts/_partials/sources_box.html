@@ -1,0 +1,36 @@
+{{- /*
+  转载解读的原文框，放在文章头部之后、正文之前（由 layouts/single.html 调用）。
+  front matter 的 sources 是列表，每项必须有非空的 name、title（文字），
+  以及以 http:// 或 https:// 开头的 url。写错时 errorf 让构建失败。
+  报错只写文件路径、项号和键名，不写字段值。
+*/ -}}
+{{- $path := .RelPermalink -}}
+{{- with .File }}{{ $path = path.Join "content" .Path }}{{ end -}}
+{{- with .Params.sources -}}
+  {{- if not (reflect.IsSlice .) -}}
+    {{- errorf "sources: not a list in %s" $path -}}
+  {{- else -}}
+<aside class="post-sources" aria-label="原文">
+  <span class="post-sources-label">原文</span>
+  <ul>
+    {{- range $i, $s := . }}
+      {{- if not (reflect.IsMap $s) -}}
+        {{- errorf "sources: item %d is not a mapping in %s" $i $path -}}
+      {{- else -}}
+        {{- range slice "name" "title" "url" -}}
+          {{- $v := index $s . -}}
+          {{- if not (and $v (eq (printf "%T" $v) "string")) -}}
+            {{- errorf "sources: item %d key %q missing or not text in %s" $i . $path -}}
+          {{- end -}}
+        {{- end -}}
+        {{- $url := printf "%v" (index $s "url") -}}
+        {{- if not (or (hasPrefix $url "https://") (hasPrefix $url "http://")) -}}
+          {{- errorf "sources: item %d key \"url\" must start with http:// or https:// in %s" $i $path -}}
+        {{- end }}
+    <li>{{ index $s "name" }}：<a href="{{ $url }}" rel="noopener">{{ index $s "title" }}</a></li>
+      {{- end -}}
+    {{- end }}
+  </ul>
+</aside>
+  {{- end -}}
+{{- end -}}
