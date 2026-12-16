@@ -144,14 +144,14 @@ class WithFixtures(unittest.TestCase):
 
     # 验收 5
     def test_alias_redirects(self):
-        for alias, target in (("archives/7e676532.html", "/posts/the_moon_and_sixpense/"),
-                              ("archives/8410.html", "/posts/working-first-5-years-md/")):
+        for alias, target in (("archives/7e676532.html", "/posts/notes/the_moon_and_sixpense/"),
+                              ("archives/8410.html", "/posts/notes/working-first-5-years-md/")):
             html = _read(self.out, alias)
             self.assertIn("http-equiv=refresh", html.replace('"', ""), alias)
             self.assertIn(target, html, alias)
 
     def test_more_marker_cuts_list_summary(self):
-        html = support.section_list_html(self.out, "posts")
+        html = support.section_list_html(self.out, "posts/notes")
         i = html.index("月亮与六便士")
         j = html.index("</article>", i)
         entry = html[i:j]

@@ -17,7 +17,7 @@ OLD_PATHS = {
 
 
 def load(name):
-    new = (ROOT / "content" / "posts" / (name + ".md")).read_text(encoding="utf-8")
+    new = (ROOT / "content" / "posts" / "notes" / (name + ".md")).read_text(encoding="utf-8")
     return git("show", "%s:%s" % (OLD, OLD_PATHS[name])), new
 
 

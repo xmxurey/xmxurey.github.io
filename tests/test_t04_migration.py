@@ -29,7 +29,7 @@ def split_fm(text):
 
 
 def load(name):
-    new = (ROOT / "content" / "posts" / (name + ".md")).read_text(encoding="utf-8")
+    new = (ROOT / "content" / "posts" / "notes" / (name + ".md")).read_text(encoding="utf-8")
     return None, new
 
 
@@ -56,12 +56,12 @@ class TestPostsSet(unittest.TestCase):
     # Permanently, the migrated posts must stay present and tracked; more may be added.
     def test_migrated_posts_present(self):
         for name in POSTS:
-            self.assertTrue((ROOT / "content" / "posts" / (name + ".md")).is_file(), name)
+            self.assertTrue((ROOT / "content" / "posts" / "notes" / (name + ".md")).is_file(), name)
 
     def test_migrated_posts_tracked(self):
         tracked = set(git("ls-files", "content/posts/").splitlines())
         for name in POSTS:
-            self.assertIn("content/posts/%s.md" % name, tracked)
+            self.assertIn("content/posts/notes/%s.md" % name, tracked)
 
 
 class TestPost(unittest.TestCase):

@@ -132,15 +132,15 @@ class WithDaily(unittest.TestCase):
 
     # 验收 5
     def test_alias_redirects(self):
-        for alias, target in (("7e676532", "/posts/the_moon_and_sixpense/"),
-                              ("8410", "/posts/working-first-5-years-md/")):
+        for alias, target in (("7e676532", "/posts/notes/the_moon_and_sixpense/"),
+                              ("8410", "/posts/notes/working-first-5-years-md/")):
             html = (self.out / "archives" / ("%s.html" % alias)).read_text(encoding="utf-8")
             flat = html.replace('"', "").replace("'", "")
             self.assertIn("http-equiv=refresh", flat)
             self.assertRegex(flat, r"url=[^>\s]*" + re.escape(target))
 
     def test_list_summary_stops_at_more(self):
-        html = support.section_list_html(self.out, "posts")
+        html = support.section_list_html(self.out, "posts/notes")
         self.assertIn("the_moon_and_sixpense", html)
         entries = re.split(r"<article", html)[1:]
         mine = [e.split("</article>")[0] for e in entries if "the_moon_and_sixpense" in e]

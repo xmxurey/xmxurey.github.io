@@ -50,7 +50,8 @@ class BaseBuild(_Base):
 
     # 验收 2
     def test_expected_files(self):
-        need = ["index.html", "posts/index.html", "daily/index.html",
+        need = ["index.html", "posts/index.html", "posts/ai/index.html", "posts/points/index.html",
+                "posts/notes/index.html", "daily/index.html",
                 "daily/digest/index.html", "daily/points/index.html",
                 "tags/index.html", "archives/index.html", "search/index.html",
                 "404.html", "index.xml", "daily/index.xml", "sitemap.xml",
@@ -60,7 +61,7 @@ class BaseBuild(_Base):
 
     def test_migrated_posts_have_pages(self):
         for slug in POSTS:
-            self.assertTrue((self.out / "posts" / slug / "index.html").is_file(), slug)
+            self.assertTrue((self.out / "posts" / "notes" / slug / "index.html").is_file(), slug)
 
     def test_no_categories(self):
         self.assertFalse((self.out / "categories").exists())
@@ -84,13 +85,15 @@ class BaseBuild(_Base):
         self.assertIn("标签", m.group(1))
         self.assertRegex(html, r"<h1[^>]*>\s*标签\s*</h1>")
 
-    def test_home_info_and_posts_link(self):
+    def test_home_info_and_section_links(self):
         html = self.read("index.html")
         self.assertIn("home-info", html)
-        self.assertRegex(html, r'href="(?:%s)?/posts/?"' % re.escape(support.base_url().rstrip("/")))
+        base = re.escape(support.base_url().rstrip("/"))
+        for sec in ("ai", "points", "notes"):
+            self.assertRegex(html, r'href="(?:%s)?/posts/%s/?"' % (base, sec))
 
     def test_ui_strings_chinese(self):
-        htmls = [self.read("posts/%s/index.html" % s) for s in POSTS]
+        htmls = [self.read("posts/notes/%s/index.html" % s) for s in POSTS]
         joined = "\n".join(htmls)
         self.assertRegex(joined, r"\d+ 分钟")
         self.assertTrue("上一页" in joined or "下一页" in joined)
@@ -100,7 +103,7 @@ class BaseBuild(_Base):
 
     def test_menu_entries_present(self):
         html = self.read("index.html")
-        for name in ("博客", "每日精选", "归档", "标签", "搜索"):
+        for name in ("AI", "里程点数", "随想", "归档", "标签", "搜索"):
             self.assertIn(name, html)
 
     # 验收 4
@@ -151,7 +154,7 @@ class ConfigHygiene(unittest.TestCase):
         unsafe = cfg.get("markup", {}).get("goldmark", {}).get("renderer", {}).get("unsafe", False)
         self.assertIs(unsafe, False)
         self.assertEqual([m["name"] for m in cfg["menus"]["main"]],
-                         ["博客", "每日精选", "归档", "标签", "搜索"])
+                         ["AI", "里程点数", "随想", "归档", "标签", "搜索"])
         # Replacing the placeholder intro is an expected edit (README 上线前待办), so only
         # its presence is permanent; the placeholder text is in tests/snapshot_acceptance.py.
         self.assertTrue(cfg["params"]["homeInfoParams"]["Content"])

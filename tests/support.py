@@ -176,7 +176,7 @@ def add_more_content(site: Path) -> None:
     site = Path(site)
     if site.resolve() == ROOT:
         raise AssertionError("add_more_content() 只能写副本")
-    (site / "content" / "posts" / "zz-regression-extra.md").write_text(EXTRA_POST, encoding="utf-8")
+    (site / "content" / "posts" / "notes" / "zz-regression-extra.md").write_text(EXTRA_POST, encoding="utf-8")
     d = site / "content" / "daily" / "digest"
     d.mkdir(parents=True, exist_ok=True)
     (d / "2026-09-30.md").write_text(EXTRA_DAILY, encoding="utf-8")

@@ -69,13 +69,13 @@ class HexoLeftoversTest(unittest.TestCase):
 class MigratedPostsTest(unittest.TestCase):
     def test_migrated_posts_present(self):
         # Exactly-two is the acceptance snapshot (tests/snapshot_acceptance.py); new posts are fine.
-        names = {p.name for p in (support.ROOT / "content" / "posts").iterdir()}
+        names = {p.name for p in (support.ROOT / "content" / "posts" / "notes").iterdir()}
         self.assertLessEqual({s + ".md" for s in EXPECTED_POSTS}, names)
 
     def test_front_matter_and_body(self):
         for slug, exp in EXPECTED_POSTS.items():
             with self.subTest(post=slug):
-                text = (support.ROOT / "content" / "posts" / (slug + ".md")).read_text(encoding="utf-8")
+                text = (support.ROOT / "content" / "posts" / "notes" / (slug + ".md")).read_text(encoding="utf-8")
                 fm, body = split_front_matter(text)
                 self.assertEqual(sorted(fm), ["aliases", "date", "tags", "title"])
                 self.assertEqual(fm["title"], exp["title"])

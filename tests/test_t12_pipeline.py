@@ -156,7 +156,7 @@ class RealSite(Base):
         urls = fragment_urls(self.public)
         self.assertEqual(len(urls), self.n_articles, urls)
         for u in urls:
-            self.assertRegex(u, r"^/(posts/[^/]+|daily/[^/]+/[^/]+)/$")
+            self.assertRegex(u, r"^/(posts/[^/]+/[^/]+|daily/[^/]+/[^/]+)/$")
         entry = json.loads((self.public / "pagefind" / "pagefind-entry.json").read_text())
         self.assertEqual(entry["languages"]["zh-cn"]["page_count"], self.n_articles)
 
