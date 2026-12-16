@@ -22,6 +22,7 @@ Hugo 和 Pagefind 不用自己装：`make tools` 按 `tools/versions.env` 与 `t
 | 命令 | 作用 |
 |---|---|
 | `make tools` | 下载并校验固定版本的 Hugo、安装 Pagefind 等 Python 工具到 `$TOOLS_DIR`（默认 `.tools`）；需要联网 |
+| `make new SECTION=<栏目> SLUG=<文件名>` | 新建一篇文章草稿，见「写文章」 |
 | `make check` | L1 源文件隐私检查（`python3 scripts/check_site.py source`），不需要 `.tools` |
 | `make build` | 完整构建：L1 → Hugo（带 L2）→ L3 产物扫描 → Pagefind，全部通过才替换 `public/`；任何一步失败都清掉 `public.next/`，保留上一次成功的 `public/` |
 | `make test` | 运行全部离线测试 |

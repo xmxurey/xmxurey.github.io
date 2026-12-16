@@ -5,10 +5,13 @@ export TOOLS_DIR
 PY := $(TOOLS_DIR)/py/bin/python
 HUGO := $(TOOLS_DIR)/hugo/$(HUGO_VERSION)/hugo
 
-.PHONY: tools check build test verify-pins serve preview clean
+.PHONY: tools check build test verify-pins serve preview clean new
 
 tools:
 	sh scripts/fetch_tools.sh
+
+new:
+	python3 scripts/new_post.py "$(SECTION)" "$(SLUG)"
 
 check:
 	python3 scripts/check_site.py source
