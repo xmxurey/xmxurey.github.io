@@ -24,9 +24,15 @@
 - 遇到 PaperMod 在固定的 Hugo 版本下出错：先在 `layouts/` 里覆盖修正，修不了就停下来上报，不要私自换 Hugo 版本。
 - 规则只用字面子串，不用正则。
 
+## 写文章
+
+- 文章放在 `content/posts/<栏目>/`，栏目是 `ai`、`points`、`notes`，目录决定栏目；新建用 `make new SECTION=<栏目> SLUG=<文件名>`。加栏目要同时改 `content/posts/<栏目>/_index.md`、`hugo.toml` 的菜单和 `pagefind.yml` 的 `glob`。
+- 帮用户起草转载解读时：写摘要和自己的解读（对中文读者意味着什么、怎么操作、有什么坑）；不整段翻译原文；不搬运原文的图片；凡是基于别人的文章写的，都填 front matter 的 `sources`。
+
 ## 项目命令（仓库根目录）
 
 - setup：`make tools`（联网）
+- 新建文章：`make new SECTION=<栏目> SLUG=<文件名>`
 - 构建：`make build`
 - 全量测试：`make test`
 - 单个测试模块：`.tools/py/bin/python -m unittest -v tests.<模块名>`

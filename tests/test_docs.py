@@ -58,13 +58,14 @@ class ReadmeTest(unittest.TestCase):
         b = steps.index("把 Pages 来源改为 GitHub Actions、清掉自定义域名")
         self.assertLess(a, b)
 
-    def test_todo_placeholder_matches_site_config(self):
-        todo = self.text.split("## 上线前待办")[1].split("\n## ")[0]
-        self.assertIn("替换首页简介占位文案", todo)
+    def test_home_intro_replaced(self):
+        import tomllib
         placeholder = "（个人简介待用户填写）"
-        self.assertIn(placeholder, todo)
-        # hugo.toml's placeholder is deliberately not asserted: replacing it is the expected edit.
-        self.assertIn("homeInfoParams", read("hugo.toml"))
+        content = tomllib.loads(read("hugo.toml"))["params"]["homeInfoParams"]["Content"]
+        self.assertTrue(content.strip())
+        self.assertNotEqual(content, placeholder)
+        self.assertNotIn(placeholder, self.text)
+        self.assertNotIn("替换首页简介占位文案", self.text)
 
     def test_offline_modules_documented_and_exist(self):
         for name in ("online_requirements", "online_t02_tools", "online_t05_tarball",
@@ -171,3 +172,17 @@ class DailyContractTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WritingDocsTest(unittest.TestCase):
+    def test_readme_writing_section(self):
+        sec = read("README.md").split("## 写文章")[1].split("\n## ")[0]
+        for kw in ("content/posts/ai/", "content/posts/points/", "content/posts/notes/",
+                   "make new SECTION=", "draft", "sources", "pagefind.yml", "homeInfoParams"):
+            self.assertIn(kw, sec)
+
+    def test_claude_md_writing_rules(self):
+        text = read("CLAUDE.md")
+        sec = text.split("## 写文章")[1].split("\n## ")[0]
+        for kw in ("content/posts/", "make new", "不整段翻译原文", "不搬运原文的图片", "sources"):
+            self.assertIn(kw, sec)

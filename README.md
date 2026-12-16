@@ -1,7 +1,8 @@
 # 墨问黑白
 
 用 [Hugo](https://gohugo.io/) 搭的个人博客（主题 PaperMod，已 vendor 在 `themes/PaperMod/`），发布到 GitHub Pages。
-站内有两篇读书笔记，以及「每日精选」栏目：由另一个仓库的导出脚本生成 `content/daily/` 下的文章，内容格式见 [`docs/daily-contract.md`](docs/daily-contract.md)。
+站内文章分「AI」「里程点数」「随想」三个栏目，写法见下文「写文章」。
+另有「每日精选」机制：由另一个仓库的导出脚本生成 `content/daily/` 下的文章，内容格式见 [`docs/daily-contract.md`](docs/daily-contract.md)；目前没有内容，也不在菜单里。
 
 **仓库是公开的。** 私人内容一旦提交并推送就已经公开，构建失败也来不及，所以有三层隐私检查，见下文「隐私检查」。
 
@@ -59,6 +60,46 @@ node tests/search_smoke.mjs <站点 URL> <查询 JSON 文件> <输出 JSON 文�
 - 查询文件是 JSON 字符串数组，如 `["出口管制", "示例"]`；
 - 输出是 `{查询: {n, urls, top}}`：`n` 是命中数，`urls` 是命中页面，`top` 最多 3 条，每条不超过 90 个字符的摘要。
 
+## 写文章
+
+文章按栏目放在 `content/posts/` 下，目录就是栏目，网址是 `/posts/<栏目>/<文件名>/`：
+
+| 目录 | 栏目 | 写什么 |
+|---|---|---|
+| `content/posts/ai/` | AI | AI 工具、用法和观察 |
+| `content/posts/points/` | 里程点数 | 信用卡、酒店、机票的玩法，以及好文章的转载解读 |
+| `content/posts/notes/` | 随想 | 个人思考、读书笔记 |
+
+新建一篇：`make new SECTION=points SLUG=hotel-winter-promo`。生成的文件是草稿（`draft: true`），日期是当天；写完把 `draft` 改成 `false` 再提交。草稿不会出现在网站上，但文件在公开仓库里，推送后任何人都能看到。
+
+文件名只用小写英文字母、数字、连字符和下划线，以字母或数字开头，不能叫 `index` 或 `page`。每篇文章只属于一个栏目，跨栏目的主题用 `tags`。
+
+### 转载解读
+
+基于别人的文章写的，在 front matter 里填 `sources`，文章顶部会显示「原文」框：
+
+```yaml
+sources:
+  - name: "站名"
+    title: "原文标题"
+    url: "https://example.com/original-article"
+```
+
+每一项的 `name`、`title`、`url` 都必填，`url` 以 `http://` 或 `https://` 开头；写错时构建失败。
+
+写法：
+
+- 写摘要和自己的解读：对中文读者意味着什么、怎么操作、有什么坑；
+- 不整段翻译原文；
+- 不搬运原文的图片；
+- 凡是基于别人的文章写的，都填 `sources`。
+
+### 加栏目和改首页简介
+
+加一个栏目要改三处，测试会核对它们一致：`content/posts/<栏目>/_index.md`（栏目名和一句简介）、`hugo.toml` 的 `[[menus.main]]`、`pagefind.yml` 的 `glob`。
+
+首页简介在 `hugo.toml` 的 `homeInfoParams.Content`。
+
 ## 隐私检查
 
 三层检查共用 `data/publish_rules.toml` 这一份规则：
@@ -82,7 +123,6 @@ node tests/search_smoke.mjs <站点 URL> <查询 JSON 文件> <输出 JSON 文�
 
 ## 上线前待办
 
-- [ ] 替换首页简介占位文案：`hugo.toml` 里 `homeInfoParams.Content` 现在是占位文字「（个人简介待用户填写）」。
 - [ ] 仓库 Settings → Pages 的来源改为 GitHub Actions。
 - [ ] 确认没有残留的自定义域名（Settings → Pages 的 Custom domain 为空）。
 - [ ] 确认仓库默认分支是 `hexo`（Settings → General）：工作流只在默认分支上部署。

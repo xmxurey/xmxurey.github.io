@@ -108,7 +108,6 @@ class ReadmeTests(unittest.TestCase):
 
     def test_todo_list_items(self):
         s = section(README, "上线前待办")
-        self.assertIn("替换首页简介占位文案", s)
         self.assertIn("GitHub Actions", s)
         self.assertIn("自定义域名", s)
         self.assertIn("github-pages", s)

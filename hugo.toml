@@ -24,7 +24,7 @@ enableRobotsTXT = true
 
   [params.homeInfoParams]
     Title = "墨问黑白"
-    Content = "（个人简介待用户填写）"
+    Content = "写 AI 工具的实际用法，信用卡、酒店和机票的里程点数玩法，还有一些个人思考。"
 
 [[menus.main]]
   name = "AI"
