@@ -21,6 +21,8 @@ enableRobotsTXT = true
   author = "Mersin"
   ShowReadingTime = true
   ShowPostNavLinks = true
+  # 文章日期显示成「2018年12月11日」；归档页的月份标题见 layouts/archives.html
+  DateFormat = "2006年1月2日"
 
   [params.homeInfoParams]
     Title = "墨问黑白"
