@@ -1,0 +1,11 @@
+{{- /*
+  栏目名：posts 下某个栏目里的文章，输出 <span class="post-section">栏目名</span>；其他页面什么都不输出。
+  由 post_meta.html 放在日期前面，列表条目和文章页都会显示。
+*/ -}}
+{{- if and .IsPage (eq .Section "posts") -}}
+  {{- with .CurrentSection -}}
+    {{- if not (.Eq .FirstSection) -}}
+      <span class="post-section">{{ .Title }}</span>
+    {{- end -}}
+  {{- end -}}
+{{- end -}}

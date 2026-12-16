@@ -128,3 +128,20 @@ class BuiltSectionsTest(unittest.TestCase):
         for u in urls:
             self.assertNotRegex(u, r"/posts/(?:[a-z0-9_-]+/)?$", "列表页进了索引：%s" % u)
             self.assertNotIn("/page/", u)
+
+    def test_article_page_shows_section(self):
+        for sec, (slug, _) in FIXTURES.items():
+            html = self.read("posts/%s/%s/index.html" % (sec, slug))
+            meta = re.search(r'<div class="post-meta">(.*?)</div>', html, re.S).group(1)
+            self.assertIn('<span class="post-section">%s</span>' % SECTION_TITLES[sec], meta)
+
+    def test_list_entries_show_section(self):
+        html = support.section_list_html(self.out, "")
+        for sec, (_, title) in FIXTURES.items():
+            i = html.index(title)
+            entry = html[i:html.index("</article>", i)]
+            self.assertIn('<span class="post-section">%s</span>' % SECTION_TITLES[sec], entry)
+
+    def test_section_label_before_date(self):
+        html = self.read("posts/ai/fixture-ai/index.html")
+        self.assertLess(html.index('class="post-section"'), html.index("<span title="))
